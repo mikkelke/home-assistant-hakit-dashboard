@@ -1,7 +1,7 @@
-import { useId } from 'react';
-import { homeDayStartMs, homeWallTime, nextHomeDayStartMs } from '../../energy/homeTime';
+import { useId, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { formatHomeClock, homeDayStartMs, homeWallTime, nextHomeDayStartMs } from '../../energy/homeTime';
 import { krValue, peakWindows } from '../../energy/planView';
-import type { BandedPricePoint } from '../../energy/priceBands';
+import { PRICE_BAND_LABEL, type BandedPricePoint } from '../../energy/priceBands';
 import type { PriceBlock } from '../../energy/startPlan';
 
 interface PriceCurve48Props {
@@ -30,6 +30,7 @@ interface AxisLabel {
  * are forecast hours; elapsed hours are dimmed. */
 export function PriceCurve48({ banded, nowMs, cheapest, peakHours }: PriceCurve48Props) {
   const hatchId = useId();
+  const [selectedMs, setSelectedMs] = useState<number | null>(null);
   const todayStart = homeDayStartMs(nowMs);
   const tomorrowStart = nextHomeDayStartMs(todayStart);
   const dayAfterStart = nextHomeDayStartMs(tomorrowStart);
@@ -92,99 +93,164 @@ export function PriceCurve48({ banded, nowMs, cheapest, peakHours }: PriceCurve4
 
   const nowX = x(nowMs);
   const currentHourMs = Math.floor(nowMs / HOUR_MS) * HOUR_MS;
+  const currentIndex = points.findIndex(point => point.ms === (selectedMs ?? currentHourMs));
+  const index = currentIndex < 0 ? 0 : currentIndex;
+  const selected = points[index];
+  const date = selected.ms < tomorrowStart ? 'Today' : 'Tomorrow';
+  const hour = `${formatHomeClock(selected.ms)}–${formatHomeClock(selected.ms + HOUR_MS)}`;
+  const source = selected.estimated ? 'Forecast' : 'Published';
+  const price = `${krValue(selected.price)} kr/kWh`;
+
+  const selectHour = (event: MouseEvent<SVGSVGElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const slot = Math.max(0, Math.min(slots - 1, Math.floor(((event.clientX - rect.left) / rect.width) * slots)));
+    const point = points.find(candidate => candidate.ms === todayStart + slot * HOUR_MS);
+    if (point) setSelectedMs(point.ms);
+  };
+
+  const selectByKey = (event: KeyboardEvent<SVGSVGElement>) => {
+    let nextIndex: number;
+    switch (event.key) {
+      case 'ArrowLeft':
+      case 'ArrowDown':
+        nextIndex = Math.max(0, index - 1);
+        break;
+      case 'ArrowRight':
+      case 'ArrowUp':
+        nextIndex = Math.min(points.length - 1, index + 1);
+        break;
+      case 'Home':
+        nextIndex = 0;
+        break;
+      case 'End':
+        nextIndex = points.length - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    setSelectedMs(points[nextIndex].ms);
+  };
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className='plan-chart' role='img' aria-label='Electricity price today and tomorrow, kr per kWh'>
-      <defs>
-        <pattern id={hatchId} width='4' height='4' patternUnits='userSpaceOnUse' patternTransform='rotate(45)'>
-          <rect width='1.6' height='4' fill='rgba(13, 15, 19, 0.6)' />
-        </pattern>
-      </defs>
+    <>
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className='plan-chart plan-price-curve'
+        role='slider'
+        tabIndex={0}
+        aria-label='Electricity price by hour'
+        aria-valuemin={1}
+        aria-valuemax={points.length}
+        aria-valuenow={index + 1}
+        aria-valuetext={`${date} ${hour}, ${price}, ${source}`}
+        data-interactive='true'
+        data-tap
+        onClick={selectHour}
+        onKeyDown={selectByKey}
+      >
+        <defs>
+          <pattern id={hatchId} width='4' height='4' patternUnits='userSpaceOnUse' patternTransform='rotate(45)'>
+            <rect width='1.6' height='4' fill='rgba(13, 15, 19, 0.6)' />
+          </pattern>
+        </defs>
 
-      {peaks.map(w => (
-        <rect
-          key={w.startMs}
-          x={x(w.startMs)}
-          y={TOP - 8}
-          width={x(w.endMs) - x(w.startMs)}
-          height={BOTTOM - TOP + 8}
-          className='plan-peak'
-        />
-      ))}
-
-      {hasTomorrow && <line x1={x(tomorrowStart)} y1={4} x2={x(tomorrowStart)} y2={BOTTOM + 2} className='plan-divider' />}
-
-      {points.map(p => {
-        const top = barTop(p.price);
-        const height = Math.max(2, Math.abs(y(p.price) - zeroY));
-        const bx = x(p.ms) + (slotW - barW) / 2;
-        return (
-          <g key={p.ms} className={`band--${p.band} ${p.ms < currentHourMs ? 'plan-bar--past' : ''}`}>
-            <rect x={bx} y={top} width={barW} height={height} rx={Math.min(2, barW / 3)} className='plan-bar' />
-            {p.estimated && <rect x={bx} y={top} width={barW} height={height} fill={`url(#${hatchId})`} />}
-          </g>
-        );
-      })}
-
-      {block && blockPoints.length > 0 && blockLabelX != null && (
-        <g className='band--cheap'>
+        {peaks.map(w => (
           <rect
-            x={x(block.startMs) - 1}
-            y={blockTop}
-            width={x(Math.min(block.endMs, rangeEnd)) - x(block.startMs) + 2}
-            height={BOTTOM - blockTop + 3}
-            rx={4}
-            className='plan-block'
+            key={w.startMs}
+            x={x(w.startMs)}
+            y={TOP - 8}
+            width={x(w.endMs) - x(w.startMs)}
+            height={BOTTOM - TOP + 8}
+            className='plan-peak'
           />
-          <text x={blockLabelX} y={blockTop - 5} textAnchor='middle' className='plan-label plan-label--bold plan-label--band'>
-            {krValue(block.avgPrice)}
-          </text>
-        </g>
-      )}
+        ))}
 
-      {days.flatMap(({ start, min, max }) =>
-        [min, max].map((point, i) => {
-          if (!point) return null;
-          const cx = x(point.ms) + slotW / 2;
-          if (i === 0 && blockLabelX != null && Math.abs(cx - blockLabelX) < 30) return null;
-          const anchor = cx < 14 ? 'start' : cx > W - 14 ? 'end' : 'middle';
+        {hasTomorrow && <line x1={x(tomorrowStart)} y1={4} x2={x(tomorrowStart)} y2={BOTTOM + 2} className='plan-divider' />}
+
+        {points.map(p => {
+          const top = barTop(p.price);
+          const height = Math.max(2, Math.abs(y(p.price) - zeroY));
+          const bx = x(p.ms) + (slotW - barW) / 2;
           return (
-            <text
-              key={`${start}-${i}`}
-              x={anchor === 'start' ? 0 : anchor === 'end' ? W : cx}
-              y={barTop(point.price) - 5}
-              textAnchor={anchor}
-              className={`plan-label plan-label--bold plan-label--band band--${point.band}`}
-            >
-              {krValue(point.price)}
-            </text>
+            <g key={p.ms} className={`band--${p.band} ${p.ms < currentHourMs ? 'plan-bar--past' : ''}`}>
+              <rect x={bx} y={top} width={barW} height={height} rx={Math.min(2, barW / 3)} className='plan-bar' />
+              {p.estimated && <rect x={bx} y={top} width={barW} height={height} fill={`url(#${hatchId})`} />}
+            </g>
           );
-        })
-      )}
+        })}
 
-      <line x1={nowX} y1={20} x2={nowX} y2={BOTTOM + 2} className='plan-now-line' />
-      <circle cx={nowX} cy={20} r={3.5} className='plan-now-dot' />
+        {block && blockPoints.length > 0 && blockLabelX != null && (
+          <g className='band--cheap'>
+            <rect
+              x={x(block.startMs) - 1}
+              y={blockTop}
+              width={x(Math.min(block.endMs, rangeEnd)) - x(block.startMs) + 2}
+              height={BOTTOM - blockTop + 3}
+              rx={4}
+              className='plan-block'
+            />
+            <text x={blockLabelX} y={blockTop - 5} textAnchor='middle' className='plan-label plan-label--bold plan-label--band'>
+              {krValue(block.avgPrice)}
+            </text>
+          </g>
+        )}
 
-      <text x={2} y={11} className='plan-label plan-label--cap'>
-        Today
-      </text>
-      {hasTomorrow && (
-        <text x={x(tomorrowStart) + 4} y={11} className='plan-label plan-label--cap'>
-          Tomorrow
+        {days.flatMap(({ start, min, max }) =>
+          [min, max].map((point, i) => {
+            if (!point) return null;
+            const cx = x(point.ms) + slotW / 2;
+            if (i === 0 && blockLabelX != null && Math.abs(cx - blockLabelX) < 30) return null;
+            const anchor = cx < 14 ? 'start' : cx > W - 14 ? 'end' : 'middle';
+            return (
+              <text
+                key={`${start}-${i}`}
+                x={anchor === 'start' ? 0 : anchor === 'end' ? W : cx}
+                y={barTop(point.price) - 5}
+                textAnchor={anchor}
+                className={`plan-label plan-label--bold plan-label--band band--${point.band}`}
+              >
+                {krValue(point.price)}
+              </text>
+            );
+          })
+        )}
+
+        <rect x={x(selected.ms)} y={TOP} width={slotW} height={BOTTOM - TOP + 4} rx={2} className='plan-price-selected' />
+
+        <line x1={nowX} y1={20} x2={nowX} y2={BOTTOM + 2} className='plan-now-line' />
+        <circle cx={nowX} cy={20} r={3.5} className='plan-now-dot' />
+
+        <text x={2} y={11} className='plan-label plan-label--cap'>
+          Today
         </text>
-      )}
+        {hasTomorrow && (
+          <text x={x(tomorrowStart) + 4} y={11} className='plan-label plan-label--cap'>
+            Tomorrow
+          </text>
+        )}
 
-      {axisLabels.map(label => (
-        <text
-          key={label.x}
-          x={label.x}
-          y={AXIS_Y}
-          textAnchor={label.x === 0 ? 'start' : 'middle'}
-          className={`plan-label ${label.peak ? 'plan-label--bold plan-label--band band--expensive' : ''}`}
-        >
-          {label.text}
-        </text>
-      ))}
-    </svg>
+        {axisLabels.map(label => (
+          <text
+            key={label.x}
+            x={label.x}
+            y={AXIS_Y}
+            textAnchor={label.x === 0 ? 'start' : 'middle'}
+            className={`plan-label ${label.peak ? 'plan-label--bold plan-label--band band--expensive' : ''}`}
+          >
+            {label.text}
+          </text>
+        ))}
+      </svg>
+      <div className='plan-price-reading'>
+        <span>
+          {date} · {hour}
+        </span>
+        <strong>{price}</strong>
+        <span>
+          {source} · {PRICE_BAND_LABEL[selected.band]}
+        </span>
+      </div>
+    </>
   );
 }
