@@ -3,11 +3,11 @@ import { useHass } from '@hakit/core';
 import type { Connection } from 'home-assistant-js-websocket';
 import { UTILITY_METERS, UTILITY_STATS_SOURCE } from '../config/utilities';
 import { dedupeFetch, getCached, setCached } from './cache';
+import { HOME_CALENDAR } from './period';
 import type { Period } from './types';
 import {
   assembleUtilityView,
   periodDataEndMs,
-  UTILITY_CALENDAR,
   utilityStatIds,
   utilityStatsWindows,
   yearEarlier,
@@ -87,16 +87,15 @@ export interface UseUtilitiesViewResult {
   reload: () => void;
 }
 
-/** The meters over one period from `anchorStartMs` (a `UTILITY_CALENDAR` start) and over the same span
- * a year earlier, both counted up to `dataEndMs` when that falls inside the period. Cached in memory
- * only: ista rewrites its cost rows when a year's prices settle. */
+/** The meters over one period from the shared home calendar and over the same span a year earlier.
+ * Both stop at the data cutoff. Cached in memory only: ista revises costs when a year's prices settle. */
 export function useUtilitiesView(period: Period, anchorStartMs: number, dataEndMs: number | null): UseUtilitiesViewResult {
   const connection = useHass(s => s.connection);
   const [result, setResult] = useState<FetchResult>({ key: '', data: null, error: null, refreshing: false });
   const [reloadTick, setReloadTick] = useState(0);
   const reload = useCallback(() => setReloadTick(tick => tick + 1), []);
 
-  const endMs = UTILITY_CALENDAR.step(period, anchorStartMs, 1);
+  const endMs = HOME_CALENDAR.step(period, anchorStartMs, 1);
   const cutMs = periodDataEndMs(anchorStartMs, endMs, dataEndMs);
   const key = `utilities:${period}:${anchorStartMs}:${cutMs}`;
 

@@ -28,14 +28,19 @@ export function yearEarlier(period: Period, ms: number): number {
   return period === 'week' ? homeWallTimeToMs(year, month, day - 364) : homeWallTimeToMs(year - 1, month, day);
 }
 
+function utilityDateMs(value: unknown): number | null {
+  const match = typeof value === 'string' ? /^(\d{4})-(\d{2})-(\d{2})/.exec(value) : null;
+  return match ? homeWallTimeToMs(Number(match[1]), Number(match[2]), Number(match[3])) : null;
+}
+
 /** Where every meter's data has arrived: the start of the day after the earliest `reading_date`
  * (YYYY-MM-DD). Null when no meter has one. */
 export function utilityDataEndMs(readingDates: readonly unknown[]): number | null {
   let endMs: number | null = null;
   for (const value of readingDates) {
-    const match = typeof value === 'string' ? /^(\d{4})-(\d{2})-(\d{2})/.exec(value) : null;
-    if (!match) continue;
-    const ms = homeWallTimeToMs(Number(match[1]), Number(match[2]), Number(match[3]) + 1);
+    const readingMs = utilityDateMs(value);
+    if (readingMs == null) continue;
+    const ms = nextHomeDayStartMs(readingMs);
     if (endMs == null || ms < endMs) endMs = ms;
   }
   return endMs;
@@ -109,6 +114,8 @@ export interface UtilityUsage {
   bars: UtilityBar[];
   amount: number;
   kr: number | null;
+  /** The returned readings and tariff rows cover the whole requested span to the data cutoff. */
+  costComplete: boolean;
 }
 
 export interface UtilityView {
@@ -138,11 +145,14 @@ export function assembleUtilityView(
     const meterIds = ids[kind];
     if (!meterIds) continue;
     const bars = new Map<number, UtilityBar>();
-    const add = (statId: string | null, key: 'amount' | 'kr') => {
+    const amountRows = new Map<number, number>();
+    const costRows = new Map<number, number>();
+    const add = (statId: string | null, key: 'amount' | 'kr', ranges: Map<number, number>) => {
       if (!statId) return;
       for (const response of responses) {
         for (const row of response[statId] ?? []) {
           if (row.change == null || row.start < startMs || row.end > dataEndMs) continue;
+          ranges.set(row.start, row.end);
           const barStartMs = period === 'year' ? homeMonthStartMs(row.start) : row.start;
           let bar = bars.get(barStartMs);
           if (!bar) {
@@ -155,17 +165,45 @@ export function assembleUtilityView(
         }
       }
     };
-    add(meterIds.amount, 'amount');
-    add(meterIds.cost, 'kr');
+    add(meterIds.amount, 'amount', amountRows);
+    add(meterIds.cost, 'kr', costRows);
+    let coveredThrough = startMs;
+    for (const [start, end] of [...amountRows].sort(([a], [b]) => a - b)) {
+      if (start !== coveredThrough || costRows.get(start) !== end) break;
+      coveredThrough = end;
+    }
     const sorted = [...bars.values()].sort((a, b) => a.startMs - b.startMs);
     meters.push({
       kind,
       bars: sorted,
       amount: sorted.reduce((sum, bar) => sum + bar.amount, 0),
       kr: knownSum(sorted.map(bar => bar.kr)),
+      costComplete: coveredThrough > startMs && coveredThrough === dataEndMs,
     });
   }
   return { period, startMs, endMs, dataEndMs, meters, kr: knownSum(meters.map(meter => meter.kr)) };
+}
+
+/** Whether all three source costs include every bucket through the selected range's data cutoff. */
+export function utilityCostsComplete(view: UtilityView): boolean {
+  return view.meters.length === UTILITY_METERS.length && view.meters.every(meter => meter.costComplete);
+}
+
+/** Today's active estimate applies only to stored costs on or after its known start date.
+ * An empty string means the sensor is not an estimate, and 'unknown' is an undated estimate. */
+export function utilityEstimateBasis(view: UtilityView | null, estimateStarts: readonly string[]): 'estimated' | 'possible' | null {
+  if (!view) return null;
+  let possible = false;
+  for (const [index, { kind }] of UTILITY_METERS.entries()) {
+    const start = estimateStarts[index];
+    if (!start) continue;
+    const priced = view.meters.find(meter => meter.kind === kind)?.bars.filter(bar => bar.kr != null) ?? [];
+    if (priced.length === 0) continue;
+    const estimateStart = utilityDateMs(start);
+    if (estimateStart == null) possible = true;
+    else if (priced.some(bar => Math.min(bar.endMs, view.dataEndMs) > estimateStart)) return 'estimated';
+  }
+  return possible ? 'possible' : null;
 }
 
 function knownSum(values: readonly (number | null)[]): number | null {
@@ -184,12 +222,12 @@ function coversStart(view: UtilityView, meters: readonly UtilityUsage[]): boolea
 export function utilityTotal(view: UtilityView | null, kind: UtilityKind, unit: 'amount' | 'kr'): number | null {
   const meter = view?.meters.find(candidate => candidate.kind === kind);
   if (!view || !meter || !coversStart(view, [meter])) return null;
-  return unit === 'kr' ? meter.kr : meter.amount;
+  return unit === 'kr' ? (meter.costComplete ? meter.kr : null) : meter.amount;
 }
 
 /** Every meter's kroner over `view` as a basis for comparison; null without one. */
 export function utilityKr(view: UtilityView | null): number | null {
-  return view && coversStart(view, view.meters) ? view.kr : null;
+  return view && utilityCostsComplete(view) ? view.kr : null;
 }
 
 /** Whole-percent change from `before` to `now`; null without a positive basis. */
