@@ -50,3 +50,22 @@
 .costs-details:not([hidden]) {
   display: contents;
 }
+
+.costs-history-month {
+  cursor: pointer;
+  outline: none;
+}
+
+.costs-history-hit {
+  fill: transparent;
+}
+
+.costs-history-month:focus-visible .costs-history-hit,
+.costs-history-month[aria-pressed='true'] .costs-history-hit {
+  stroke: var(--accent-sky);
+  stroke-width: 1;
+}
+
+.costs-history-detail {
+  min-height: 32px;
+}

@@ -3,8 +3,8 @@ import { Icon } from '@iconify/react';
 import { useHass } from '@hakit/core';
 import { UTILITY_METERS } from '../../config/utilities';
 import { assembleBill, useEnergyView, type Period } from '../../energy';
-import { homeDayKey, homeWallTime } from '../../energy/homeTime';
-import { HOME_CALENDAR, labelFor, nextDisabled } from '../../energy/period';
+import { homeWallTime } from '../../energy/homeTime';
+import { HOME_CALENDAR, labelFor, nextDisabled, periodDateLabel } from '../../energy/period';
 import { krValue } from '../../energy/planView';
 import { utilityCostsComplete, utilityDataEndMs, utilityEstimateBasis } from '../../energy/utilities';
 import { useUtilitiesView } from '../../energy/useUtilitiesView';
@@ -99,7 +99,13 @@ export default function CostsTab({ nowMs, period, anchor, source, onPeriodChange
     if (utilityCost != null && dataEnd != null && dataEnd < end) utilityNote += ` · data to ${shortDate(dataEnd - 1)}`;
   }
 
-  const utilityBasis = estimate === 'estimated' ? 'Includes estimated tariffs' : estimate === 'possible' ? 'May include estimated tariffs' : null;
+  const utilityBasis =
+    estimate === 'estimated' ? 'Includes estimated tariffs' : estimate === 'possible' ? 'May include estimated tariffs' : null;
+  const date = labelDate(start);
+  const defaultLabel = labelFor(period, date, labelDate(today));
+  const dateLabel = periodDateLabel(period, date);
+  const label =
+    period === 'day' && (defaultLabel === 'Today' || defaultLabel === 'Yesterday') ? `${defaultLabel} · ${dateLabel}` : dateLabel;
   const isNextDisabled = nextDisabled(period, start, nowMs, HOME_CALENDAR);
   const step = (direction: 1 | -1) => {
     if (direction === 1 && isNextDisabled) return;
@@ -120,7 +126,7 @@ export default function CostsTab({ nowMs, period, anchor, source, onPeriodChange
           electricity.forceReload();
           utilities.reload();
         }}
-        label={labelFor(period, labelDate(start), labelDate(today))}
+        label={label}
       />
 
       <div className='costs-sources' role='group' aria-label='Cost source'>
@@ -146,7 +152,7 @@ export default function CostsTab({ nowMs, period, anchor, source, onPeriodChange
       {source === 'electricity' && <BillTab nowMs={nowMs} period={period} anchor={start} result={electricity} bill={bill} />}
 
       <section className='costs-details' aria-label='Water and heat details' hidden={source !== 'utilities'}>
-        <UtilitiesTab key={homeDayKey(start)} period={period} anchor={start} dataEndMs={dataEnd} result={utilities} />
+        <UtilitiesTab period={period} anchor={start} dataEndMs={dataEnd} result={utilities} />
       </section>
     </div>
   );
