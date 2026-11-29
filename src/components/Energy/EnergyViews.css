@@ -199,6 +199,14 @@ button.ev-tile {
   white-space: nowrap;
 }
 
+/* A long programme name must fit its appliance tile. */
+.ev-live-active .plan-chip {
+  min-height: var(--chip-height);
+  height: auto;
+  padding-block: 4px;
+  white-space: normal;
+}
+
 /* Usage */
 .ev-clock {
   display: block;
