@@ -31,7 +31,6 @@ export function sameHourYesterdayMs(hourStartMs: number): number | null {
 }
 
 export const PERIOD_UNIT: Record<Period, string> = { day: 'hour', week: 'day', month: 'day', year: 'month' };
-export const PREVIOUS_PERIOD: Record<Period, string> = { day: 'yesterday', week: 'last week', month: 'last month', year: 'last year' };
 
 /** What the previous period had used by the same point into it: whole bars before the cutoff and
  * the elapsed fraction of the bar it falls in. */

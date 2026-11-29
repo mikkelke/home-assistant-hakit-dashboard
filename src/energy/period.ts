@@ -199,6 +199,13 @@ export function labelFor(period: Period, anchorStartMs: number, todayStartMs: nu
   }
 }
 
+/** Calendar label for a selected period or its comparator, without relative day words. */
+export function periodDateLabel(period: Period, anchorStartMs: number): string {
+  return period === 'day'
+    ? new Date(anchorStartMs).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+    : labelFor(period, anchorStartMs, anchorStartMs);
+}
+
 /** Statistics bucket granularity to request for a period — period.ts owns this so useEnergyView
  * doesn't need its own copy of the period → bucket mapping. */
 export function bucketPeriodFor(period: Period): 'hour' | 'day' | 'month' {

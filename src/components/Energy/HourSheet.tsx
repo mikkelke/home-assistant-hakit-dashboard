@@ -3,7 +3,7 @@ import { Icon } from '@iconify/react';
 import { useRegistryData } from '@hakit/core';
 import { useEnergyConfig, useEnergyDevices, type EnergyBar, type EnergyView, type Period } from '../../energy';
 import { deviceIcon, slotDevices } from '../../energy/hourDevices';
-import { labelFor } from '../../energy/period';
+import { periodDateLabel } from '../../energy/period';
 import { krValue } from '../../energy/planView';
 import { PRICE_BAND_LABEL, type BandedPricePoint, type PriceBand } from '../../energy/priceBands';
 import { PERIOD_UNIT, priceRank, rankLabel, sameHourYesterdayMs } from '../../energy/usageView';
@@ -20,16 +20,8 @@ interface HourSheetProps {
   slotMs: number;
   /** The day's priced hours (day view only). */
   prices: readonly BandedPricePoint[];
-  todayStartMs: number;
   onClose: () => void;
 }
-
-const SAME_SLOT: Record<Period, string> = {
-  day: 'Same hour yesterday',
-  week: 'Same day last week',
-  month: 'Same day last month',
-  year: 'Same month last year',
-};
 
 function slotTitle(period: Period, ms: number): string {
   const d = new Date(ms);
@@ -112,7 +104,7 @@ function SlotDeviceList({ period, view, bar, price }: { period: Period; view: En
 
 /** One tapped hour (or day or month): its use and cost, its all-in price and where that price
  * ranks, the same slot one period earlier, and the devices that used it. */
-export function HourSheet({ period, view, previous, slotMs, prices, todayStartMs, onClose }: HourSheetProps) {
+export function HourSheet({ period, view, previous, slotMs, prices, onClose }: HourSheetProps) {
   const isDay = period === 'day';
   const bar = view.bars.find(candidate => candidate.startMs === slotMs) ?? null;
   const point = isDay ? (prices.find(p => p.ms === slotMs) ?? null) : null;
@@ -140,7 +132,7 @@ export function HourSheet({ period, view, previous, slotMs, prices, todayStartMs
     >
       <div className='plan-sheet'>
         <div className='plan-hero-main'>
-          <span className='plan-hero-label'>{labelFor(period, view.startMs, todayStartMs)}</span>
+          <span className='plan-hero-label'>{periodDateLabel(period, view.startMs)}</span>
           <span className='plan-hero-num'>
             {bar ? krValue(bar.kWh, 2) : '—'}
             <small> kWh</small>
@@ -177,7 +169,7 @@ export function HourSheet({ period, view, previous, slotMs, prices, todayStartMs
         )}
 
         <div className='plan-row-head plan-row-head--in'>
-          <span>{SAME_SLOT[period]}</span>
+          <span>{previousMs == null ? 'Previous period' : `vs ${periodDateLabel(period === 'year' ? 'month' : 'day', previousMs)}`}</span>
           <span className='plan-chip plan-chip--ghost'>{previousBar ? usage(previousBar) : '—'}</span>
         </div>
         {previousBar?.price != null && (
