@@ -186,9 +186,9 @@ export function BillTab({ nowMs, period, anchor, result: { data, error, reload }
             <span>{whenLabel(spread.bucket, spread.min.startMs)}</span>
           </div>
           <div className='ev-stat'>
-            <small>You paid</small>
+            <small>Average rate</small>
             <b>{krValue(stats.avgPaidKrPerKwh)}</b>
-            <span>kr/kWh avg</span>
+            <span>kr/kWh</span>
           </div>
           <div className='ev-stat'>
             <small>Priciest {spread.bucket}</small>
