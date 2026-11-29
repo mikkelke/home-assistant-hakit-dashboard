@@ -4,27 +4,26 @@ import { useHass } from '@hakit/core';
 import { HOME_TIME_ZONE } from '../../config/plan';
 import { UTILITY_METERS, type UtilityKind, type UtilityMeter } from '../../config/utilities';
 import type { EnergyBar, Period } from '../../energy';
-import { homeMonthStartMs, homeWallTime } from '../../energy/homeTime';
-import { labelFor, nextDisabled } from '../../energy/period';
+import { homeWallTime } from '../../energy/homeTime';
 import { krValue, weekdayShort } from '../../energy/planView';
 import {
   changePct,
-  UTILITY_CALENDAR,
-  utilityDataEndMs,
+  utilityCostsComplete,
   utilityKr,
   utilityPrice,
   utilityTotal,
   yearEarlier,
   type UtilityUsage,
 } from '../../energy/utilities';
-import { useUtilitiesView } from '../../energy/useUtilitiesView';
+import type { UseUtilitiesViewResult } from '../../energy/useUtilitiesView';
 import { EnergyChart } from './EnergyChart';
-import { PeriodPicker } from './PeriodPicker';
 import { StatsState } from './StatsState';
 
 interface UtilitiesTabProps {
-  nowMs: number;
-  todayStartMs: number;
+  period: Period;
+  anchor: number;
+  dataEndMs: number | null;
+  result: UseUtilitiesViewResult;
 }
 
 type Unit = 'amount' | 'kr';
@@ -55,14 +54,6 @@ function monthYear(ms: number): string {
   return new Date(ms).toLocaleDateString(undefined, { month: 'short', year: 'numeric', timeZone: HOME_TIME_ZONE });
 }
 
-/** The period picker's label: the Usage tab's wording, and ista's accounting year for a year. `labelFor`
- * reads device-local dates, so it gets the device's midnight on the period's home-time date. */
-function periodLabel(period: Period, startMs: number, todayStartMs: number): string {
-  if (period === 'year') return `${monthYear(startMs)} – ${monthYear(homeMonthStartMs(startMs, 11))}`;
-  const { year, month, day } = homeWallTime(startMs);
-  return labelFor(period, new Date(year, month - 1, day).getTime(), todayStartMs);
-}
-
 function ChangeChip({ change, suffix = '', tiny = false }: { change: number; suffix?: string; tiny?: boolean }) {
   return (
     <span className={`plan-chip plan-chip--ghost ${tiny ? 'plan-chip--tiny' : ''}`}>
@@ -87,7 +78,7 @@ interface MeterTileProps {
 function MeterTile({ meter, usage, before, unit, selected, onSelect }: MeterTileProps) {
   const value = usage ? (unit === 'kr' ? usage.kr : usage.amount) : null;
   const other = usage ? (unit === 'kr' ? amountText(meter, usage.amount) : usage.kr != null ? `${krText(usage.kr)} kr` : null) : null;
-  const change = changePct(value, before);
+  const change = changePct(unit === 'kr' && !usage?.costComplete ? null : value, before);
   return (
     <button
       type='button'
@@ -109,6 +100,7 @@ function MeterTile({ meter, usage, before, unit, selected, onSelect }: MeterTile
       <span className='ev-tile-name'>{meter.name}</span>
       <span className='plan-chips'>
         {other && <span className='plan-chip plan-chip--tiny plan-chip--ghost'>{other}</span>}
+        {usage?.kr != null && !usage.costComplete && <span className='plan-chip plan-chip--tiny plan-chip--ghost'>Partial cost</span>}
         {change != null && <ChangeChip change={change} tiny />}
       </span>
     </button>
@@ -131,33 +123,22 @@ function PriceStat({ meter }: { meter: UtilityMeter }) {
   );
 }
 
-/** Tab "Utilities": water and district heating from ista's meters. The period's metered kroner against
- * the same period last year, each meter's use, the chosen meter's bars and today's unit prices. ista
- * delivers about a week late, so periods end at the newest delivered day and last year is cut there too. */
-export default function UtilitiesTab({ nowMs, todayStartMs }: UtilitiesTabProps) {
-  const [period, setPeriod] = useState<Period>('month');
-  // Null keeps to the newest period with data as ista delivers more.
-  const [anchor, setAnchor] = useState<number | null>(null);
+/** Water and district heat for the same dates as electricity, with a shorter span when readings lag. */
+export default function UtilitiesTab({ period, anchor, dataEndMs, result: { data, refreshing, error, reload } }: UtilitiesTabProps) {
   const [kind, setKind] = useState<UtilityKind>('cold_water');
   const [unit, setUnit] = useState<Unit>('amount');
   const [selectedMs, setSelectedMs] = useState<number | null>(null);
   const [showNote, setShowNote] = useState(false);
 
-  const readingDates = useHass(s => UTILITY_METERS.map(meter => s.entities[meter.entityId]?.attributes?.reading_date ?? '').join(' '));
   const anyEstimate = useHass(s => UTILITY_METERS.some(meter => s.entities[meter.priceEntityId]?.attributes?.source === 'estimate'));
-  const dataEndMs = utilityDataEndMs(readingDates.split(' '));
-  const latestMs = dataEndMs != null ? dataEndMs - 1 : nowMs;
-  const latestAnchor = UTILITY_CALENDAR.startOf(period, latestMs);
-  const anchorStartMs = anchor ?? latestAnchor;
-  const nextStepDisabled = nextDisabled(period, anchorStartMs, latestMs, UTILITY_CALENDAR);
-
-  const { data, refreshing, error, reload } = useUtilitiesView(period, anchorStartMs, dataEndMs);
   const view = data?.view ?? null;
-  // Without a reading date nothing says where this period's data stops, so last year has no matching cut.
+  const hasReadings = view?.meters.some(meter => meter.bars.length > 0) ?? false;
+  const pending = dataEndMs != null && dataEndMs <= anchor;
+  // Without a reading date there is no equivalent data cutoff for last year.
   const lastYear = dataEndMs != null ? (data?.lastYear ?? null) : null;
   const meter = UTILITY_METERS.find(candidate => candidate.kind === kind) ?? UTILITY_METERS[0];
   const usage = view?.meters.find(candidate => candidate.kind === kind) ?? null;
-  const totalChange = changePct(view?.kr ?? null, utilityKr(lastYear));
+  const totalChange = changePct(utilityKr(view), utilityKr(lastYear));
 
   const selected = usage?.bars.find(bar => bar.startMs === selectedMs) ?? null;
   const selectedValue = selected && (unit === 'kr' ? selected.kr : selected.amount);
@@ -168,7 +149,7 @@ export default function UtilitiesTab({ nowMs, todayStartMs }: UtilitiesTabProps)
     ? changePct(selectedValue ?? null, unit === 'kr' ? selectedBefore.kr : selectedBefore.amount)
     : null;
 
-  const bars: EnergyBar[] = (usage?.bars ?? []).map(bar => ({
+  const bars: EnergyBar[] = (usage?.bars ?? []).filter(bar => unit !== 'kr' || bar.kr != null).map(bar => ({
     startMs: bar.startMs,
     endMs: bar.endMs,
     kWh: bar.amount,
@@ -178,53 +159,20 @@ export default function UtilitiesTab({ nowMs, todayStartMs }: UtilitiesTabProps)
     partial: bar.partial,
   }));
 
-  const changePeriod = (next: Period) => {
-    setPeriod(next);
-    setAnchor(null);
-    setSelectedMs(null);
-  };
-  const step = (delta: 1 | -1) => {
-    if (delta === 1 && nextStepDisabled) return;
-    const next = UTILITY_CALENDAR.step(period, anchorStartMs, delta);
-    setAnchor(next === latestAnchor ? null : next);
-    setSelectedMs(null);
-  };
   const selectMeter = (next: UtilityKind) => {
     setKind(next);
     setSelectedMs(null);
   };
 
   return (
-    <div className='plan-tab'>
-      <PeriodPicker
-        period={period}
-        anchorStartMs={anchorStartMs}
-        todayStartMs={todayStartMs}
-        onPeriodChange={changePeriod}
-        onStep={step}
-        nextStepDisabled={nextStepDisabled}
-        onForceReload={reload}
-        label={periodLabel(period, anchorStartMs, todayStartMs)}
-      />
-
+    <>
       <div className='plan-hero'>
         <div className='plan-hero-main'>
           <span className='plan-hero-label'>
-            Metered
+            Meter detail
             {refreshing && <i className='ev-live-dot ev-updating' aria-label='updating' />}
           </span>
-          <span className='plan-hero-num'>
-            {view?.kr != null ? krText(view.kr) : '—'}
-            <small> kr</small>
-          </span>
-          {dataEndMs != null && nextStepDisabled && (
-            <span className='plan-chips'>
-              <span className='plan-chip plan-chip--ghost'>
-                <Icon icon='mdi:calendar-end-outline' aria-hidden='true' />
-                data to {dayMonth(dataEndMs - 1)}
-              </span>
-            </span>
-          )}
+          {view && hasReadings && !utilityCostsComplete(view) && <span className='plan-note'>Some readings or tariff records are missing.</span>}
         </div>
         <div className='plan-hero-side'>
           <span className='plan-toggle' role='group' aria-label='Unit'>
@@ -249,7 +197,7 @@ export default function UtilitiesTab({ nowMs, todayStartMs }: UtilitiesTabProps)
           <MeterTile
             key={candidate.kind}
             meter={candidate}
-            usage={view?.meters.find(item => item.kind === candidate.kind) ?? null}
+            usage={view?.meters.find(item => item.kind === candidate.kind && item.bars.length > 0) ?? null}
             before={utilityTotal(lastYear, candidate.kind, unit)}
             unit={unit}
             selected={candidate.kind === kind}
@@ -258,11 +206,14 @@ export default function UtilitiesTab({ nowMs, todayStartMs }: UtilitiesTabProps)
         ))}
       </div>
 
-      {(!view || period !== 'day') && (
-        <div className={`plan-card plan-card--chart ev-meter meter--${kind}`}>
-          {!view ? (
-            <StatsState error={error} onRetry={reload} />
-          ) : (
+      {!view && !pending && (
+        <div className='plan-card plan-card--chart'><StatsState error={error} onRetry={reload} /></div>
+      )}
+      {pending && <p className='plan-note'>ista has not delivered readings for these dates yet.</p>}
+      {view && !pending && !hasReadings && <p className='plan-note'>No meter readings for this period.</p>}
+      {view && hasReadings && period !== 'day' && (
+        bars.length > 0 ? (
+          <div className={`plan-card plan-card--chart ev-meter meter--${kind}`}>
             <EnergyChart
               bars={bars}
               rangeStartMs={view.startMs}
@@ -275,8 +226,8 @@ export default function UtilitiesTab({ nowMs, todayStartMs }: UtilitiesTabProps)
               selectedMs={selected ? selected.startMs : null}
               onSelect={ms => setSelectedMs(current => (current === ms ? null : ms))}
             />
-          )}
-        </div>
+          </div>
+        ) : <p className='plan-note'>No {unit === 'kr' ? 'cost records' : 'readings'} for {meter.name.toLowerCase()} in this period.</p>
       )}
 
       {selected && (
@@ -293,7 +244,7 @@ export default function UtilitiesTab({ nowMs, todayStartMs }: UtilitiesTabProps)
       )}
 
       <div className='plan-row-head'>
-        <span>Unit prices</span>
+        <span>Current unit prices</span>
         <button
           type='button'
           className={`plan-chip plan-chip--tiny plan-chip--ghost plan-chip--button ${showNote ? 'plan-chip--on' : ''}`}
@@ -308,7 +259,8 @@ export default function UtilitiesTab({ nowMs, todayStartMs }: UtilitiesTabProps)
       {showNote && (
         <p className='plan-note'>
           {anyEstimate && "est. is ista's estimate until the year's statement settles the price. "}
-          {"Metered use only: ista's fixed yearly charges are left out."}
+          {"Metered use only. Fixed water and heat charges are excluded."}
+          {period === 'year' && " This view uses January–December. ista statements run December–November."}
         </p>
       )}
       <div className='ev-grid3'>
@@ -316,6 +268,6 @@ export default function UtilitiesTab({ nowMs, todayStartMs }: UtilitiesTabProps)
           <PriceStat key={candidate.kind} meter={candidate} />
         ))}
       </div>
-    </div>
+    </>
   );
 }

@@ -2,22 +2,22 @@ import { useId, useMemo, useState } from 'react';
 import { Icon } from '@iconify/react';
 import { BILL_HISTORY_MAX_MONTHS } from '../../config/energy';
 import { HOME_TIME_ZONE } from '../../config/plan';
-import { assembleBill, assembleBillPriceStats, fixedFeesForRange, useEnergyView, type Period } from '../../energy';
+import { assembleBill, assembleBillPriceStats, fixedFeesForRange, useEnergyView, type BillBreakdown, type Period, type UseEnergyViewResult } from '../../energy';
 import { billHistory, billHistoryStartMs, kronerBreakdown, ringFraction, type BillMonth } from '../../energy/billView';
 import { homeDaysInMonth, homeMonthStartMs, homeWallTime } from '../../energy/homeTime';
-import { HOME_CALENDAR, nextDisabled } from '../../energy/period';
+import { HOME_CALENDAR } from '../../energy/period';
 import { krValue, weekdayShort } from '../../energy/planView';
 import { useMonthHourPrices } from '../../energy/useMonthHourPrices';
-import { PeriodPicker } from './PeriodPicker';
 import { StatsState } from './StatsState';
 
 interface BillTabProps {
   nowMs: number;
-  todayStartMs: number;
+  period: Period;
+  anchor: number;
+  result: UseEnergyViewResult;
+  bill: BillBreakdown | null;
 }
 
-type BillPeriod = 'month' | 'year';
-const OPTIONS: readonly Period[] = ['month', 'year'];
 const R = 60;
 const CIRCUMFERENCE = 2 * Math.PI * R;
 
@@ -37,20 +37,14 @@ function whenLabel(bucket: 'hour' | 'day' | 'month', ms: number): string {
   return `${weekdayShort(ms)} ${pad(t.day)}.${pad(t.month)}`;
 }
 
-/** Tab "Bill": the month (or year) so far against its projection, what the kroner pay for, the
- * month's cheapest and priciest hour (else the day or month paid), and every month since December
- * 2025. Amounts are `assembleBill`'s. */
-export function BillTab({ nowMs, todayStartMs }: BillTabProps) {
-  const [period, setPeriod] = useState<BillPeriod>('month');
-  const [anchor, setAnchor] = useState(() => HOME_CALENDAR.startOf('month', Date.now()));
-  const { data, error, reload, forceReload } = useEnergyView(period, anchor, HOME_CALENDAR);
+/** Electricity cost details. The Costs tab owns the shared period and the current request. */
+export function BillTab({ nowMs, period, anchor, result: { data, error, reload }, bill }: BillTabProps) {
   const { data: previous } = useEnergyView(period, HOME_CALENDAR.step(period, anchor, -1), HOME_CALENDAR);
 
   const firstMonth = Math.max(billHistoryStartMs(), homeMonthStartMs(nowMs, -(BILL_HISTORY_MAX_MONTHS - 1)));
   const { data: firstYear } = useEnergyView('year', HOME_CALENDAR.startOf('year', firstMonth), HOME_CALENDAR);
   const { data: thisYear } = useEnergyView('year', HOME_CALENDAR.startOf('year', nowMs), HOME_CALENDAR);
 
-  const bill = useMemo(() => (data ? assembleBill(data, nowMs) : null), [data, nowMs]);
   const previousBill = useMemo(() => (previous ? assembleBill(previous, nowMs) : null), [previous, nowMs]);
   const stats = useMemo(() => (data ? assembleBillPriceStats(data) : null), [data]);
   const hours = useMonthHourPrices(period === 'month' ? anchor : null, nowMs);
@@ -60,62 +54,50 @@ export function BillTab({ nowMs, todayStartMs }: BillTabProps) {
     return bars.length > 0 ? billHistory(bars, nowMs) : [];
   }, [firstYear, thisYear, nowMs]);
 
-  const changePeriod = (next: Period) => {
-    if (next !== 'month' && next !== 'year') return;
-    setPeriod(next);
-    setAnchor(HOME_CALENDAR.startOf(next, Date.now()));
-  };
-  const step = (delta: 1 | -1) =>
-    setAnchor(current =>
-      delta === 1 && nextDisabled(period, current, nowMs, HOME_CALENDAR) ? current : HOME_CALENDAR.step(period, current, delta)
-    );
-
   const anchorYear = homeWallTime(anchor).year;
-  const name = period === 'month' ? monthName(anchor, 'long') : String(anchorYear);
+  const feePeriod = period === 'month' || period === 'year';
+  const name = period === 'month' ? monthName(anchor, 'long') : period === 'year' ? String(anchorYear) : '';
   const previousName = period === 'month' ? monthName(homeMonthStartMs(anchor, -1), 'short') : String(anchorYear - 1);
-  const inProgress = bill?.projectedTotalKr != null;
-  const headline = bill ? (bill.projectedTotalKr ?? bill.totalKr) : null;
+  const projected = feePeriod ? (bill?.projectedTotalKr ?? null) : null;
+  const headline = projected ?? bill?.totalKr;
+  const isOpenPeriod = data != null && data.startMs <= nowMs && nowMs < data.endMs;
   const change =
-    headline != null && previousBill && previousBill.totalKr > 0 && previous?.bars[0]?.startMs === previous?.startMs
+    feePeriod && headline != null && previousBill && previousBill.totalKr > 0 && previous?.bars[0]?.startMs === previous?.startMs
       ? Math.round(((headline - previousBill.totalKr) / previousBill.totalKr) * 100)
       : null;
   const progress = (() => {
-    if (!data || nowMs < data.startMs || nowMs >= data.endMs) return null;
+    if (!feePeriod || !isOpenPeriod) return null;
     const t = homeWallTime(nowMs);
     return period === 'month' ? `day ${t.day} of ${homeDaysInMonth(nowMs)}` : `month ${t.month} of 12`;
   })();
   const breakdown = bill ? kronerBreakdown(bill) : null;
 
   return (
-    <div className='plan-tab'>
-      <PeriodPicker
-        period={period}
-        anchorStartMs={anchor}
-        todayStartMs={todayStartMs}
-        onPeriodChange={changePeriod}
-        onStep={step}
-        nextStepDisabled={nextDisabled(period, anchor, nowMs, HOME_CALENDAR)}
-        onForceReload={forceReload}
-        options={OPTIONS}
-        label={period === 'month' ? `${name} ${anchorYear}` : name}
-      />
-
+    <>
       {!data && (
         <div className='plan-card plan-card--chart'>
           <StatsState error={error} onRetry={reload} />
         </div>
       )}
+      {data && !bill && <p className='plan-note'>No electricity cost records for this period.</p>}
 
       {bill && data && (
         <div className='plan-card ev-billhead'>
-          <svg viewBox='0 0 144 144' width={144} height={144} className='ev-ring' role='img' aria-label={`${kr0(bill.totalKr)} kr so far`}>
+          <svg
+            viewBox='0 0 144 144'
+            width={144}
+            height={144}
+            className='ev-ring'
+            role='img'
+            aria-label={`${kr0(bill.totalKr)} kr including fixed fees`}
+          >
             <circle cx={72} cy={72} r={R} className='ev-ring-track' />
             <circle
               cx={72}
               cy={72}
               r={R}
               className='ev-ring-fill'
-              strokeDasharray={`${ringFraction(bill) * CIRCUMFERENCE} ${CIRCUMFERENCE}`}
+              strokeDasharray={`${ringFraction({ ...bill, projectedTotalKr: projected }) * CIRCUMFERENCE} ${CIRCUMFERENCE}`}
               transform='rotate(-90 72 72)'
             />
             <text x={72} y={68} textAnchor='middle' className='ev-ring-num'>
@@ -123,7 +105,7 @@ export function BillTab({ nowMs, todayStartMs }: BillTabProps) {
               <tspan className='ev-ring-unit'> kr</tspan>
             </text>
             <text x={72} y={86} textAnchor='middle' className='plan-label'>
-              {inProgress ? 'so far + fees' : 'settled'}
+              {isOpenPeriod ? 'so far + fees' : 'incl. fees'}
             </text>
             {progress && (
               <text x={72} y={102} textAnchor='middle' className='plan-label'>
@@ -134,10 +116,10 @@ export function BillTab({ nowMs, todayStartMs }: BillTabProps) {
           <div className='ev-billside'>
             <div className='ev-bs'>
               <small>
-                {inProgress ? 'Projected' : 'Total'} {name}
+                {projected != null ? 'Projected' : 'Recorded cost'}{name && ` · ${name}`}
               </small>
               <b>
-                {inProgress ? '≈ ' : ''}
+                {projected != null ? '≈ ' : ''}
                 {kr0(headline ?? 0)} kr
               </b>
             </div>
@@ -147,7 +129,9 @@ export function BillTab({ nowMs, todayStartMs }: BillTabProps) {
                 {krValue(data.totals.kWh, 1)} kWh
               </span>
               <span className='plan-chip plan-chip--ghost'>
-                fees {krValue(fixedFeesForRange(homeMonthStartMs(anchor), homeMonthStartMs(anchor, 1)))} kr/mo
+                {feePeriod
+                  ? `fees ${krValue(fixedFeesForRange(homeMonthStartMs(anchor), homeMonthStartMs(anchor, 1)))} kr/mo`
+                  : `allocated fees ${krValue(bill.feesKr)} kr`}
               </span>
               {change != null && (
                 <span className='plan-chip plan-chip--ghost'>
@@ -185,7 +169,7 @@ export function BillTab({ nowMs, todayStartMs }: BillTabProps) {
         </>
       )}
 
-      {stats && spread && (
+      {bill && stats && spread && (
         <div className='ev-grid3'>
           <div className='ev-stat'>
             <small>Cheapest {spread.bucket}</small>
@@ -205,8 +189,8 @@ export function BillTab({ nowMs, todayStartMs }: BillTabProps) {
         </div>
       )}
 
-      {history.length > 1 && <BillHistory months={history} />}
-    </div>
+      {feePeriod && history.length > 1 && <BillHistory months={history} />}
+    </>
   );
 }
 
