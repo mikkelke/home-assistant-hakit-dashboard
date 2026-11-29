@@ -53,6 +53,38 @@
   font-size: var(--fs-body);
 }
 
+/* Live summary */
+.ev-live-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ev-live-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ev-live-metric strong {
+  font-size: var(--fs-body);
+  white-space: nowrap;
+}
+
+.ev-live-metric strong small {
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  font-weight: 500;
+}
+
+.ev-live-band {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--band-color);
+  font-size: var(--fs-caption);
+}
+
 /* Flow */
 .ev-flowing {
   stroke-dasharray: 3 9;
