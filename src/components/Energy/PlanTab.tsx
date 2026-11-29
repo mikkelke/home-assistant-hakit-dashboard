@@ -60,6 +60,7 @@ export function PlanTab({ requestedAppliance, onConsumeApplianceRequest }: PlanT
             <RunLaterCard
               key={appliance.config.key}
               appliance={appliance}
+              nowMs={nowMs}
               onOpen={() => setOpenKey(appliance.config.key)}
               onToggleDryer={() => setWithDryer(!appliance.withDryer)}
             />

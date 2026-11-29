@@ -1,5 +1,5 @@
 /** Display helpers for the Energy page's Plan tab. Pure; all times are epoch ms, read in home time. */
-import { homeDayStartMs, homeWallTime, nextHomeDayStartMs } from './homeTime';
+import { formatHomeClock, homeDayStartMs, homeWallTime, nextHomeDayStartMs } from './homeTime';
 import { CHEAPEST_BLOCK_HOURS } from '../config/plan';
 import type { PricePointMs } from './priceTimeline';
 import { cheapestBlock, type PriceBlock } from './startPlan';
@@ -135,10 +135,11 @@ export function programmeLabelInferred(programme: { key: string; labelConfirmed:
   return !programme.labelConfirmed && programme.key !== 'typical';
 }
 
-/** "tomorrow " or "Thu " before a start clock that does not fall today or tonight. */
-function startDay(startMs: number, pressMs: number): string {
-  const word = relativeDayWord(startMs, pressMs);
-  return word === 'today' || word === 'tonight' ? '' : `${word} `;
+/** Include the calendar day when an instruction crosses midnight. */
+export function scheduleTime(ms: number, referenceMs: number, clock = formatHomeClock): string {
+  const day = homeDayStartMs(ms);
+  if (day === homeDayStartMs(referenceMs)) return clock(ms);
+  return `${day === nextHomeDayStartMs(referenceMs) ? 'tomorrow' : weekdayShort(ms)} ${clock(ms)}`;
 }
 
 export interface PressChips {
@@ -159,15 +160,16 @@ export function pressChips(
     showPressBy: boolean;
     startMs: number;
   },
-  clock: (ms: number) => string
+  clock: (ms: number) => string,
+  referenceMs = plan.pressFromMs
 ): PressChips {
-  const from = clock(plan.pressFromMs);
-  const until = clock(plan.pressUntilMs);
+  const from = scheduleTime(plan.pressFromMs, referenceMs, clock);
+  const until = scheduleTime(plan.pressUntilMs, referenceMs, clock);
   let press: string | null = null;
   if (plan.kind === 'wait') press = plan.showPressBy && until !== from ? `press ${from}–${until}` : `press from ${from}`;
   else if (plan.showPressBy) press = `press by ${until}`;
   return {
-    start: plan.kind === 'now' ? null : `start ${startDay(plan.startMs, plan.pressFromMs)}${clock(plan.startMs)}`,
+    start: plan.kind === 'now' ? null : `start ${scheduleTime(plan.startMs, referenceMs, clock)}`,
     knob: plan.knobMin > 0 ? `set knob ${knobLabel(plan.knobMin)}` : null,
     press,
   };
