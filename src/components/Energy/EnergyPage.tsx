@@ -19,13 +19,14 @@ const CostsTab = lazy(() => import('./CostsTab'));
 
 interface EnergyPageProps {
   onClose: () => void;
+  onTabHashWritten?: (hash: string) => void;
 }
 
 function currentEnergyHash(): string {
   return getAccessibleHistoryWindow()?.location.hash ?? '';
 }
 
-function EnergyPageView({ onClose }: EnergyPageProps) {
+function EnergyPageView({ onClose, onTabHashWritten }: EnergyPageProps) {
   const [tab, setTab] = useState<EnergyTab>(() => energyTabFromHash(currentEnergyHash()));
   const [costsSource, setCostsSource] = useState(() => costsSourceFromHash(currentEnergyHash()));
   const [costsPeriod, setCostsPeriod] = useState<Period>('month');
@@ -74,10 +75,11 @@ function EnergyPageView({ onClose }: EnergyPageProps) {
     const targetWindow = getAccessibleHistoryWindow();
     if (!targetWindow) return;
     try {
-      // replaceState fires no hashchange/popstate, and Dashboard's own hash poll still sees kind
-      // 'energy' either way — no isUpdatingHashRef guard dance needed here (contrast Dashboard's
-      // own history helpers, which do need it to avoid reacting to their own writes).
-      replaceHistoryState(targetWindow, {}, buildHistoryUrlWithHash(targetWindow, energyHash(nextTab, nextSource)));
+      const hash = energyHash(nextTab, nextSource);
+      replaceHistoryState(targetWindow, {}, buildHistoryUrlWithHash(targetWindow, hash));
+      // The parent also polls the iframe URL. Acknowledge our own tab change before it can
+      // mistake it for an incoming link and close the sheet we just opened.
+      onTabHashWritten?.(hash);
     } catch (err) {
       console.debug('Failed to replace energy tab history:', err);
     }
