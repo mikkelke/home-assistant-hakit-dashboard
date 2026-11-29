@@ -20,6 +20,8 @@ export interface HouseUpcomingRow {
   areaId: string | null;
   /** Only admins see it: every `maint` row, whatever its audience says. */
   adminOnly: boolean;
+  /** A maintenance row restricted to a particular HA account, including among admins. */
+  userId: string | null;
   /** HA display names who see it besides admins. */
   users: string[] | null;
   /** The next chip passes over it (`next: "skip"`): a row timed at now that can stay so for days. */
@@ -83,7 +85,12 @@ function parseRow(raw: unknown): HouseUpcomingRow | null {
   const listed = row.audience_users;
   if (listed !== undefined && !Array.isArray(listed)) return null;
   const users = listed ? (listed as string[]).map(name => name.trim()).filter(Boolean) : null;
-  if (row.audience !== undefined && (row.audience !== 'admin' || listed)) return null;
+  const userId = text(row.audience_user_id);
+  if (row.audience === 'user') {
+    if (kind !== 'maint' || !userId || listed) return null;
+  } else if (row.audience_user_id !== undefined || (row.audience !== undefined && (row.audience !== 'admin' || listed))) {
+    return null;
+  }
   if (listed && (!users?.length || users.length !== listed.length)) return null;
   const adminOnly = kind === 'maint' || row.audience === 'admin';
   // Only a maintenance row, which only admins see, has a sheet.
@@ -98,6 +105,7 @@ function parseRow(raw: unknown): HouseUpcomingRow | null {
     chip: text(row.chip),
     areaId: text(row.area),
     adminOnly,
+    userId,
     users: adminOnly ? null : users,
     skipNext: row.next === 'skip',
     tapDone: sheet && row.done === 'tap',
@@ -125,9 +133,10 @@ export function parseHouseUpcoming(attributes: unknown, nowMs: number): HouseUpc
 const names = (row: HouseUpcomingRow, viewer: HouseEventViewer) =>
   row.users?.some(user => user.toLowerCase() === viewer.name?.trim().toLowerCase()) === true;
 
-/** Admins see every row; anyone else, including a viewer still resolving, the rows for everyone and
+/** Account-specific tasks are visible only to the matching admin. Admins see all other rows; anyone else, including a viewer still resolving, the rows for everyone and
  * the rows that name them. */
 export function canViewerSeeUpcoming(row: HouseUpcomingRow, viewer: HouseEventViewer): boolean {
+  if (row.userId != null) return viewer.isAdmin === true && viewer.id === row.userId;
   if (viewer.isAdmin === true) return true;
   return !row.adminOnly && (row.users == null || names(row, viewer));
 }

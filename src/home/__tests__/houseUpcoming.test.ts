@@ -78,6 +78,7 @@ describe('parseHouseUpcoming', () => {
       chip: 'S-tog delayed',
       areaId: null,
       adminOnly: false,
+      userId: null,
       users: ['Kristine'],
       skipNext: false,
       tapDone: false,
@@ -424,6 +425,39 @@ describe('who sees which row', () => {
     expect(seenBy(rows, KRISTINE)).toEqual([]);
     expect(seenBy(rows, RESOLVING)).toEqual([]);
     expect(seenBy(parse([{ id: 'maint:y', kind: 'maint', title: 'X', audience_users: ['Kristine'] }]), KRISTINE)).toEqual([]);
+  });
+
+  it('restricts a personal task in Now, room badges and Next to its exact HA account', () => {
+    const [task] = parse([
+      {
+        id: 'maint:private',
+        kind: 'maint',
+        title: 'Private task',
+        area: 'bathroom',
+        done: 'tap',
+        audience: 'user',
+        audience_user_id: 'owner-id',
+      },
+    ]);
+    const owner = { ...MIKKEL, id: 'owner-id' };
+    expect(task.tapDone).toBe(true);
+    expect(canViewerSeeUpcoming(task, owner)).toBe(true);
+    expect(dueRows([task], owner)).toEqual([task]);
+    expect(isUpcomingFor(task, owner)).toBe(true);
+    for (const viewer of [{ ...MIKKEL, id: 'another-admin' }, { ...CLAUDIA, id: 'resident' }, RESOLVING, MIKKEL]) {
+      expect(canViewerSeeUpcoming(task, viewer)).toBe(false);
+      expect(dueRows([task], viewer)).toEqual([]);
+      expect(isUpcomingFor(task, viewer)).toBe(false);
+    }
+    for (const audience of [
+      { audience: 'user' },
+      { audience: 'user', audience_user_id: '  ' },
+      { audience_user_id: 'id' },
+      { audience: 'user', audience_user_id: 'id', audience_users: ['Mikkel'] },
+      { audience: 'admin', audience_user_id: 'id' },
+    ]) {
+      expect(parse([{ id: 'maint:private', kind: 'maint', title: 'Private', ...audience }])).toEqual([]);
+    }
   });
 
   it('drops a row with a misspelled, empty or conflicting audience instead of showing it to everyone', () => {
