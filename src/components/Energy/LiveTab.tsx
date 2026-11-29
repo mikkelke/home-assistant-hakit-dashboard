@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Icon } from '@iconify/react';
-import { PLAN_APPLIANCES } from '../../config/plan';
+import { PLAN_APPLIANCES, type PlanApplianceKey } from '../../config/plan';
 import { useEnergyView, type EnergyConfig } from '../../energy';
 import { planLabel, type AppliancePlan } from '../../energy/appliancePlan';
 import { formatHomeClock } from '../../energy/homeTime';
@@ -19,6 +19,7 @@ interface LiveTabProps {
   config: EnergyConfig;
   todayStartMs: number;
   onOpenTab: (tab: EnergyTab) => void;
+  onOpenAppliancePlan?: (key: PlanApplianceKey) => void;
 }
 
 const HOUR_MS = 3_600_000;
@@ -50,7 +51,7 @@ interface Tile {
 /** Tab "Live": what the house draws right now and where it goes, the one thing worth doing about
  * the price, and what is running. Power and prices come from live entities; today's totals share
  * the Usage tab's day view. */
-export function LiveTab({ config, todayStartMs, onOpenTab }: LiveTabProps) {
+export function LiveTab({ config, todayStartMs, onOpenTab, onOpenAppliancePlan }: LiveTabProps) {
   const entities = useTrackedEntities();
   const { data: today } = useEnergyView('day', todayStartMs);
   const { nowMs, timeline, cheapest, peakHours, appliances } = useAppliancePlans();
@@ -129,62 +130,55 @@ export function LiveTab({ config, todayStartMs, onOpenTab }: LiveTabProps) {
 
   return (
     <div className='plan-tab'>
-      <div className='plan-hero'>
-        <div className='plan-hero-main'>
-          <span className='plan-hero-num'>
-            {gridW != null ? Math.round(gridW).toLocaleString('da-DK') : '—'}
-            <small> W</small>
-          </span>
-          <span className='plan-chips'>
-            <span className='plan-chip plan-chip--sky'>
-              <i className='ev-live-dot' />
-              live
-            </span>
-            {nowPoint && (
-              <span className={`plan-chip plan-chip--band band--${nowPoint.band}`}>
-                <i className='plan-dot' />
-                {krValue(nowPoint.price)} kr · {PRICE_BAND_LABEL[nowPoint.band]}
-              </span>
-            )}
-          </span>
+      <div className='plan-card ev-live-metrics'>
+        <div className='ev-live-metric'>
+          <span className='plan-hero-label'>Power now</span>
+          <strong>
+            {gridW != null ? Math.round(gridW).toLocaleString('da-DK') : '—'} <small>W</small>
+          </strong>
         </div>
-        <div className='plan-hero-side'>
-          {today && (
-            <span className='plan-chip plan-chip--sky'>
-              <Icon icon='mdi:flash-outline' aria-hidden='true' />
-              {krValue(today.totals.kWh, 1)} kWh · {krValue(today.totals.costKr)} kr
-            </span>
-          )}
-          {peakChip && (
-            <span className='plan-chip plan-chip--ghost'>
-              <Icon icon='mdi:alert-outline' aria-hidden='true' />
-              {peakChip}
+        <div className='ev-live-metric'>
+          <span className='plan-hero-label'>Price now</span>
+          <strong>
+            {nowPoint ? krValue(nowPoint.price) : '—'} <small>kr/kWh</small>
+          </strong>
+          {nowPoint && (
+            <span className={`ev-live-band band--${nowPoint.band}`}>
+              <i className='plan-dot' />
+              {PRICE_BAND_LABEL[nowPoint.band]}
             </span>
           )}
         </div>
+        <div className='ev-live-metric'>
+          <span className='plan-hero-label'>Today so far</span>
+          <strong>
+            {today ? krValue(today.totals.costKr) : '—'} <small>kr</small>
+          </strong>
+          {today && <span className='plan-k'>{krValue(today.totals.kWh, 1)} kWh</span>}
+        </div>
       </div>
-
-      <div className='plan-card plan-card--chart'>
-        <FlowDiagram gridW={gridW} nodes={nodes} />
-      </div>
-      <div className='plan-chips plan-legend'>
-        <button
-          type='button'
-          className={`plan-chip plan-chip--tiny plan-chip--ghost plan-chip--button ${showLegend ? 'plan-chip--on' : ''}`}
-          aria-expanded={showLegend}
-          onClick={() => setShowLegend(value => !value)}
-        >
-          <Icon icon='mdi:information-outline' aria-hidden='true' />W per room
-        </button>
-      </div>
-      {showLegend && <p className='plan-note'>Line width is a room's share, dash speed its watts, a ring marks a running machine.</p>}
+      {peakChip && (
+        <div className='plan-chips'>
+          <span className='plan-chip plan-chip--tiny plan-chip--ghost'>
+            <Icon icon='mdi:alert-outline' aria-hidden='true' />
+            {peakChip}
+          </span>
+        </div>
+      )}
 
       {(suggestion || cheapest) && (
         <>
           <div className='plan-row-head'>
             <span>The house suggests</span>
           </div>
-          <button type='button' className='plan-approw ev-suggest' onClick={() => onOpenTab('plan')}>
+          <button
+            type='button'
+            className='plan-approw ev-suggest'
+            onClick={() => {
+              if (suggestion && onOpenAppliancePlan) onOpenAppliancePlan(suggestion.appliance.config.key);
+              else onOpenTab('plan');
+            }}
+          >
             <span className='plan-atile ev-leaf'>
               <Icon icon={suggestion ? suggestion.appliance.config.icon : 'mdi:leaf'} aria-hidden='true' />
             </span>
@@ -223,7 +217,7 @@ export function LiveTab({ config, todayStartMs, onOpenTab }: LiveTabProps) {
               )}
             </span>
             {suggestion ? (
-              <span className='plan-save'>−{krValue(suggestion.savingKr)}</span>
+              <span className='plan-save'>Save {krValue(suggestion.savingKr)} kr</span>
             ) : (
               <Icon icon='mdi:chevron-right' className='plan-dim plan-chev' aria-hidden='true' />
             )}
@@ -265,6 +259,28 @@ export function LiveTab({ config, todayStartMs, onOpenTab }: LiveTabProps) {
           </div>
         </>
       )}
+
+      <div className='plan-row-head'>
+        <span>Power by room</span>
+        <button type='button' className='plan-chip plan-chip--tiny plan-chip--button plan-chip--ghost' onClick={() => onOpenTab('rooms')}>
+          Rooms <Icon icon='mdi:chevron-right' aria-hidden='true' />
+        </button>
+      </div>
+      <div className='plan-card plan-card--chart'>
+        <FlowDiagram gridW={gridW} nodes={nodes} />
+      </div>
+      <div className='plan-chips plan-legend'>
+        <button
+          type='button'
+          className={`plan-chip plan-chip--tiny plan-chip--ghost plan-chip--button ${showLegend ? 'plan-chip--on' : ''}`}
+          aria-expanded={showLegend}
+          onClick={() => setShowLegend(value => !value)}
+        >
+          <Icon icon='mdi:information-outline' aria-hidden='true' />
+          How to read it
+        </button>
+      </div>
+      {showLegend && <p className='plan-note'>Line width is a room's share, dash speed its watts, a ring marks a running machine.</p>}
     </div>
   );
 }
