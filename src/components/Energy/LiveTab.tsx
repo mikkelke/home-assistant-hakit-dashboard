@@ -231,7 +231,7 @@ export function LiveTab({ config, todayStartMs, onOpenTab, onOpenAppliancePlan }
             <span>Active now</span>
             {busy.length > 0 && <span className='plan-chip plan-chip--ghost'>{busy.length} running</span>}
           </div>
-          <div className='ev-grid2'>
+          <div className='ev-grid2 ev-live-active'>
             {tiles.map(tile => {
               const body = (
                 <>

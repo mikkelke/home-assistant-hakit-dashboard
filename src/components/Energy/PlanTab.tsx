@@ -11,21 +11,19 @@ import { RunLaterCard } from './RunLaterCard';
 import { WeekAhead } from './WeekAhead';
 import './PlanTab.css';
 
-/** Tab "Plan": when to run things. The cheapest 3 hours ahead, today's and tomorrow's prices in
- * relative bands, start advice per appliance from its measured run profile, and the week ahead.
- * Reads live entities only; no recorder or history calls. */
 interface PlanTabProps {
   requestedAppliance?: PlanApplianceKey | null;
   onConsumeApplianceRequest?: () => void;
 }
 
+/** Start advice per appliance, today's and tomorrow's prices, and the week ahead. */
 export function PlanTab({ requestedAppliance, onConsumeApplianceRequest }: PlanTabProps) {
   const { nowMs, timeline, cheapest, tomorrowValid, peakHours, profilesError, appliances, setWithDryer } = useAppliancePlans();
   const banded = useMemo(() => assignPriceBands(timeline), [timeline]);
   const [openKey, setOpenKey] = useState<PlanApplianceKey | null>(null);
   const [showBandInfo, setShowBandInfo] = useState(false);
 
-  const totalSavingKr = appliances.reduce((sum, a) => sum + (a.run.status === 'idle' ? (a.plan?.savingKr ?? 0) : 0), 0);
+  const savings = appliances.flatMap(a => (a.run.status === 'idle' && a.plan?.savingKr != null ? [a.plan.savingKr] : []));
   const open = appliances.find(a => a.config.key === (openKey ?? requestedAppliance)) ?? null;
   const closeAppliance = () => {
     setOpenKey(null);
@@ -45,7 +43,11 @@ export function PlanTab({ requestedAppliance, onConsumeApplianceRequest }: PlanT
     <div className='plan-tab'>
       <div className='plan-row-head'>
         <span>When to run</span>
-        {totalSavingKr > 0 && <span className='plan-chip band--cheap plan-chip--band'>save {krValue(totalSavingKr)} kr</span>}
+        {savings.length > 1 && (
+          <span className='plan-chip band--cheap plan-chip--band'>
+            Save {krValue(savings.reduce((sum, saving) => sum + saving, 0))} kr total
+          </span>
+        )}
         {profilesError && (
           <span className='plan-chip plan-chip--ghost'>
             <Icon icon='mdi:chart-timeline-variant' aria-hidden='true' />

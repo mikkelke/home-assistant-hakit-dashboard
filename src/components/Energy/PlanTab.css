@@ -40,7 +40,19 @@
   overflow: visible;
 }
 
-/* Selected hour in the price chart */
+/* Electricity prices */
+@media (max-width: 359px) {
+  .plan-price-hero {
+    flex-wrap: wrap;
+  }
+
+  .plan-price-hero .plan-hero-side {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+
+
 .plan-price-curve {
   cursor: crosshair;
   touch-action: pan-y;
@@ -346,10 +358,6 @@ button.plan-approw:active,
   gap: 3px;
   font-size: var(--fs-label);
   color: #a1a1aa;
-}
-
-.plan-aprice s {
-  text-decoration-thickness: 1.5px;
 }
 
 .plan-aprice small {
