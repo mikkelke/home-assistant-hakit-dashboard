@@ -34,7 +34,13 @@ export function PriceCurve48({ banded, nowMs, cheapest, peakHours }: PriceCurve4
   const todayStart = homeDayStartMs(nowMs);
   const tomorrowStart = nextHomeDayStartMs(todayStart);
   const dayAfterStart = nextHomeDayStartMs(tomorrowStart);
-  const hasTomorrow = banded.some(p => p.ms >= tomorrowStart && p.ms < dayAfterStart);
+  const tomorrow = banded.filter(point => point.ms >= tomorrowStart && point.ms < dayAfterStart);
+  const hasTomorrow = tomorrow.length > 0;
+  const tomorrowSource = tomorrow.every(point => point.estimated)
+    ? 'Forecast'
+    : tomorrow.some(point => point.estimated)
+      ? 'Mixed'
+      : 'Published';
   const rangeEnd = hasTomorrow ? dayAfterStart : tomorrowStart;
   const points = banded.filter(p => p.ms >= todayStart && p.ms < rangeEnd);
   if (points.length === 0) return null;
@@ -226,7 +232,7 @@ export function PriceCurve48({ banded, nowMs, cheapest, peakHours }: PriceCurve4
         </text>
         {hasTomorrow && (
           <text x={x(tomorrowStart) + 4} y={11} className='plan-label plan-label--cap'>
-            Tomorrow
+            Tomorrow · {tomorrowSource}
           </text>
         )}
 
