@@ -20,7 +20,7 @@ function card(dryer: boolean, withDryer: boolean): string {
     timeline,
     nowMs,
   });
-  return renderToStaticMarkup(createElement(RunLaterCard, { appliance, onOpen: () => {}, onToggleDryer: () => {} }));
+  return renderToStaticMarkup(createElement(RunLaterCard, { appliance, nowMs, onOpen: () => {}, onToggleDryer: () => {} }));
 }
 
 describe('RunLaterCard dryer chip', () => {
