@@ -122,7 +122,7 @@ export function LiveTab({ config, todayStartMs, onOpenTab, onOpenAppliancePlan }
     return out;
   }, [appliances, entities, live, areaOf, areas, config.devices]);
 
-  const suggestion = bestSuggestion(appliances);
+  const suggestion = bestSuggestion(appliances, nowMs);
   const cheapestPct =
     cheapest && nowPoint && nowPoint.price > 0 && cheapest.avgPrice < nowPoint.price
       ? Math.round(((nowPoint.price - cheapest.avgPrice) / nowPoint.price) * 100)
@@ -293,14 +293,14 @@ interface Suggestion {
 }
 
 /** The idle appliance whose plan saves the most, phrased as when it starts and what to press. */
-function bestSuggestion(appliances: readonly AppliancePlan[]): Suggestion | null {
+function bestSuggestion(appliances: readonly AppliancePlan[], nowMs: number): Suggestion | null {
   let best: Suggestion | null = null;
   for (const appliance of appliances) {
     const choice = appliance.plan?.plan;
     const savingKr = appliance.plan?.savingKr;
     if (appliance.run.status !== 'idle' || !choice || savingKr == null || choice.kind === 'now') continue;
     if (best && best.savingKr >= savingKr) continue;
-    const chips = pressChips(choice, formatHomeClock);
+    const chips = pressChips(choice, formatHomeClock, nowMs);
     best = {
       appliance,
       start: chips.start ?? `start ${formatHomeClock(choice.startMs)}`,

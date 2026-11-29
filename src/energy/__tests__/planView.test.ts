@@ -134,7 +134,7 @@ describe('labels', () => {
     expect(pressChips({ ...base, kind: 'now', startMs: base.pressFromMs }, clock)).toEqual({ start: null, knob: null, press: null });
     expect(pressChips({ ...base, kind: 'now', startMs: base.pressFromMs, showPressBy: true }, clock).press).toBe('press by 20:30');
     expect(pressChips({ ...base, kind: 'knob', knobMin: 360, startMs: home(2026, 10, 14, 2, 5) }, clock)).toEqual({
-      start: 'start 02:05',
+      start: 'start tomorrow 02:05',
       knob: 'set knob 6 h',
       press: null,
     });

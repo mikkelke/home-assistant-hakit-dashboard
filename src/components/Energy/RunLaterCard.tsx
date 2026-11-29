@@ -5,6 +5,7 @@ import { krValue, pressChips } from '../../energy/planView';
 
 interface RunLaterCardProps {
   appliance: AppliancePlan;
+  nowMs: number;
   onOpen: () => void;
   onToggleDryer: () => void;
 }
@@ -12,13 +13,13 @@ interface RunLaterCardProps {
 /** One appliance in "Run later": its usual programme's cost now against the plan, with the start
  * time, knob position and press window as chips; or, while it runs, its state, finish time and the
  * next plan from when it frees up. */
-export function RunLaterCard({ appliance, onOpen, onToggleDryer }: RunLaterCardProps) {
+export function RunLaterCard({ appliance, nowMs, onOpen, onToggleDryer }: RunLaterCardProps) {
   const { config, run, programme, plan, dryer, withDryer } = appliance;
   const label = planLabel(appliance);
   const busy = run.status !== 'idle';
   const choice = plan?.plan ?? null;
   const saving = !busy ? (plan?.savingKr ?? null) : null;
-  const chips = choice && !busy ? pressChips(choice, formatHomeClock) : null;
+  const chips = choice && !busy ? pressChips(choice, formatHomeClock, nowMs) : null;
 
   return (
     <div className={`plan-approw ${busy ? 'plan-approw--run' : ''}`}>
@@ -33,7 +34,7 @@ export function RunLaterCard({ appliance, onOpen, onToggleDryer }: RunLaterCardP
             <span className='plan-aprice'>
               {saving != null && plan?.noDelay ? (
                 <>
-                  <s>{krValue(plan.noDelay.kr)}</s>
+                  <span>{krValue(plan.noDelay.kr)} kr now</span>
                   <Icon icon='mdi:chevron-right' className='plan-dim' aria-hidden='true' />
                   <b>{krValue(choice.costKr)} kr</b>
                 </>
@@ -82,7 +83,7 @@ export function RunLaterCard({ appliance, onOpen, onToggleDryer }: RunLaterCardP
         </span>
       </span>
       {saving != null ? (
-        <span className='plan-save'>−{krValue(saving)}</span>
+        <span className='plan-save'>Save {krValue(saving)} kr</span>
       ) : (
         programme && <Icon icon='mdi:chevron-right' className='plan-dim plan-chev' aria-hidden='true' />
       )}
