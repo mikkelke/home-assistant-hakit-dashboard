@@ -113,6 +113,7 @@ describe('bill breakdown (Copenhagen months, phone abroad: tests run in America/
     expect(fixedFeesForRange(home(2026, 2, 1), home(2026, 3, 1))).toBeCloseTo(70.525, 9);
     expect(fixedFeesForRange(home(2026, 3, 1), home(2026, 4, 1))).toBeCloseTo(70.525, 9);
     expect(fixedFeesForRange(home(2026, 2, 1), home(2026, 2, 15))).toBeCloseTo(70.525 / 2, 9);
+    expect(fixedFeesForRange(home(2026, 2, 27), home(2026, 3, 6))).toBeCloseTo(70.525 * (2 / 28 + 5 / 31), 9);
   });
 
   it('fills the ring with the bill so far against the projection, full once settled', () => {

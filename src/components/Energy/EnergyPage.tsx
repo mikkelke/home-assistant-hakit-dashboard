@@ -1,5 +1,6 @@
 import { lazy, memo, useEffect, useMemo, useState, type TouchEvent } from 'react';
 import { Icon } from '@iconify/react';
+import type { PlanApplianceKey } from '../../config/plan';
 import { useEnergyConfig, type Period } from '../../energy';
 import { nextDisabled, startOfLocalDay, startOfPeriod, stepAnchor } from '../../energy/period';
 import { useSwipeToClose } from '../../hooks';
@@ -29,6 +30,7 @@ function EnergyPageView({ onClose }: EnergyPageProps) {
   const [costsSource, setCostsSource] = useState(() => costsSourceFromHash(currentEnergyHash()));
   const [costsPeriod, setCostsPeriod] = useState<Period>('month');
   const [costsAnchor, setCostsAnchor] = useState<number | null>(null);
+  const [requestedAppliance, setRequestedAppliance] = useState<PlanApplianceKey | null>(null);
   const [period, setPeriod] = useState<Period>('day');
   const [anchorStartMs, setAnchorStartMs] = useState(() => startOfLocalDay(Date.now()));
   // Clock-in-state (purity lint forbids Date.now()/new Date() in render): a 1-minute tick keeps
@@ -121,9 +123,21 @@ function EnergyPageView({ onClose }: EnergyPageProps) {
 
       <div className='energy-page-content'>
         <div className='energy-page-inner'>
-          {tab === 'live' && config && <LiveTab config={config} todayStartMs={todayStartMs} onOpenTab={handleTabChange} />}
+          {tab === 'live' && config && (
+            <LiveTab
+              config={config}
+              todayStartMs={todayStartMs}
+              onOpenTab={handleTabChange}
+              onOpenAppliancePlan={appliance => {
+                setRequestedAppliance(appliance);
+                handleTabChange('plan');
+              }}
+            />
+          )}
 
-          {tab === 'plan' && <PlanTab />}
+          {tab === 'plan' && (
+            <PlanTab requestedAppliance={requestedAppliance} onConsumeApplianceRequest={() => setRequestedAppliance(null)} />
+          )}
 
           {tab === 'usage' && (
             <UsageTab

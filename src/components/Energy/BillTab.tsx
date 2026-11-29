@@ -2,7 +2,15 @@ import { useId, useMemo, useState } from 'react';
 import { Icon } from '@iconify/react';
 import { BILL_HISTORY_MAX_MONTHS } from '../../config/energy';
 import { HOME_TIME_ZONE } from '../../config/plan';
-import { assembleBill, assembleBillPriceStats, fixedFeesForRange, useEnergyView, type BillBreakdown, type Period, type UseEnergyViewResult } from '../../energy';
+import {
+  assembleBill,
+  assembleBillPriceStats,
+  fixedFeesForRange,
+  useEnergyView,
+  type BillBreakdown,
+  type Period,
+  type UseEnergyViewResult,
+} from '../../energy';
 import { billHistory, billHistoryStartMs, kronerBreakdown, ringFraction, type BillMonth } from '../../energy/billView';
 import { homeDaysInMonth, homeMonthStartMs, homeWallTime } from '../../energy/homeTime';
 import { HOME_CALENDAR } from '../../energy/period';
@@ -116,7 +124,8 @@ export function BillTab({ nowMs, period, anchor, result: { data, error, reload }
           <div className='ev-billside'>
             <div className='ev-bs'>
               <small>
-                {projected != null ? 'Projected' : 'Recorded cost'}{name && ` · ${name}`}
+                {projected != null ? 'Projected' : 'Recorded cost'}
+                {name && ` · ${name}`}
               </small>
               <b>
                 {projected != null ? '≈ ' : ''}
@@ -201,8 +210,10 @@ const HBASE = 78;
 
 function BillHistory({ months }: { months: BillMonth[] }) {
   const hatch = useId();
+  const [selectedStart, setSelectedStart] = useState<number | null>(null);
   const known = months.filter((m): m is BillMonth & { kr: number } => m.kr != null);
   if (known.length === 0) return null;
+  const selected = known.find(month => month.startMs === selectedStart);
   const max = Math.max(...known.map(m => m.kr));
   const min = Math.min(...known.map(m => m.kr));
   const slot = HW / months.length;
@@ -224,7 +235,7 @@ function BillHistory({ months }: { months: BillMonth[] }) {
         {months[months.length - 1].projected && <span className='plan-chip plan-chip--sky'>projected</span>}
       </div>
       <div className='plan-card plan-card--chart'>
-        <svg viewBox={`0 0 ${HW} ${HH}`} className='plan-chart' role='img' aria-label='Bill per month'>
+        <svg viewBox={`0 0 ${HW} ${HH}`} className='plan-chart' role='group' aria-label='Electricity cost by month' data-interactive='true'>
           <defs>
             <pattern id={hatch} width={5} height={5} patternUnits='userSpaceOnUse' patternTransform='rotate(45)'>
               <rect width={2.2} height={5} fill='#38bdf8' />
@@ -236,15 +247,30 @@ function BillHistory({ months }: { months: BillMonth[] }) {
             return (
               <g key={month.startMs}>
                 {month.kr != null && (
-                  <rect
-                    x={cx - barW / 2}
-                    y={HBASE - h}
-                    width={barW}
-                    height={h}
-                    rx={3}
-                    fill={month.projected ? `url(#${hatch})` : undefined}
-                    className={month.projected ? 'ev-hist-proj' : 'ev-hist'}
-                  />
+                  <g
+                    className='costs-history-month'
+                    role='button'
+                    tabIndex={0}
+                    aria-pressed={selectedStart === month.startMs}
+                    aria-label={`${monthName(month.startMs, 'long')} ${homeWallTime(month.startMs).year}`}
+                    onClick={() => setSelectedStart(month.startMs)}
+                    onKeyDown={event => {
+                      if (event.key !== 'Enter' && event.key !== ' ') return;
+                      event.preventDefault();
+                      setSelectedStart(month.startMs);
+                    }}
+                  >
+                    <rect
+                      x={cx - barW / 2}
+                      y={HBASE - h}
+                      width={barW}
+                      height={h}
+                      rx={3}
+                      fill={month.projected ? `url(#${hatch})` : undefined}
+                      className={month.projected ? 'ev-hist-proj' : 'ev-hist'}
+                    />
+                    <rect x={i * slot} y={HTOP} width={slot} height={HBASE - HTOP + 3} rx={3} className='costs-history-hit' />
+                  </g>
                 )}
                 {month.kr != null && labelled.has(month.startMs) && (
                   <text x={cx} y={HBASE - h - 5} textAnchor='middle' className='plan-label plan-label--bold plan-label--strong'>
@@ -258,6 +284,16 @@ function BillHistory({ months }: { months: BillMonth[] }) {
             );
           })}
         </svg>
+        <div className='plan-chips costs-history-detail' aria-live='polite'>
+          {selected ? (
+            <span className='plan-chip plan-chip--sky'>
+              {monthName(selected.startMs, 'long')} {homeWallTime(selected.startMs).year} · {selected.projected ? '≈ ' : ''}
+              {krValue(selected.kr)} kr{selected.projected ? ' projected' : ''}
+            </span>
+          ) : (
+            <span className='plan-chip plan-chip--ghost'>Select a month for its cost</span>
+          )}
+        </div>
       </div>
     </>
   );

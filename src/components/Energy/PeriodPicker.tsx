@@ -73,6 +73,7 @@ export function PeriodPicker({
             key={option.value}
             type='button'
             className={`period-picker-seg-btn ${period === option.value ? 'active' : ''}`}
+            aria-pressed={period === option.value}
             onClick={() => onPeriodChange(option.value)}
           >
             {option.label}

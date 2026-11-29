@@ -5,7 +5,9 @@ import {
   changePct,
   periodDataEndMs,
   UTILITY_CALENDAR,
+  utilityCostsComplete,
   utilityDataEndMs,
+  utilityEstimateBasis,
   utilityKr,
   utilityPrice,
   utilityStatIds,
@@ -176,6 +178,33 @@ describe('estimate marking', () => {
     expect(utilityPrice('unavailable', 'estimate')).toBeNull();
     expect(utilityPrice('', 'estimate')).toBeNull();
     expect(utilityPrice(undefined, undefined)).toBeNull();
+  });
+});
+
+describe('shared cost periods', () => {
+  it('marks gaps or missing tariff rows without mistaking a measured zero for missing data', () => {
+    const start = home(2026, 10, 1);
+    const end = home(2026, 10, 4);
+    const rows = dayRows(2026, 10, 1, [0.2, 0, 0.1]);
+    const priced = response(rows);
+    expect(utilityCostsComplete(assembleUtilityView('month', start, end, end, IDS, [priced]))).toBe(true);
+
+    const heatCostId = IDS.heat!.cost!;
+    priced[heatCostId] = priced[heatCostId].slice(0, 1);
+    const partial = assembleUtilityView('month', start, end, end, IDS, [priced]);
+    expect(partial.kr).not.toBeNull();
+    expect(utilityCostsComplete(partial)).toBe(false);
+    expect(utilityKr(partial)).toBeNull();
+  });
+
+  it('flags estimates only where their known effective dates overlap recorded costs', () => {
+    const start = home(2026, 10, 1);
+    const end = home(2026, 11, 1);
+    const cutoff = home(2026, 10, 3);
+    const view = assembleUtilityView('month', start, end, cutoff, IDS, [response(dayRows(2026, 10, 1, [1, 1]))]);
+    expect(utilityEstimateBasis(view, ['', '', '2026-10-01'])).toBe('estimated');
+    expect(utilityEstimateBasis(view, ['', '', '2026-10-03'])).toBeNull();
+    expect(utilityEstimateBasis(view, ['', '', 'unknown'])).toBe('possible');
   });
 });
 

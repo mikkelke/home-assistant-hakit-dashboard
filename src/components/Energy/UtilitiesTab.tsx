@@ -127,7 +127,7 @@ function PriceStat({ meter }: { meter: UtilityMeter }) {
 export default function UtilitiesTab({ period, anchor, dataEndMs, result: { data, refreshing, error, reload } }: UtilitiesTabProps) {
   const [kind, setKind] = useState<UtilityKind>('cold_water');
   const [unit, setUnit] = useState<Unit>('amount');
-  const [selectedMs, setSelectedMs] = useState<number | null>(null);
+  const [selection, setSelection] = useState<{ key: string; ms: number } | null>(null);
   const [showNote, setShowNote] = useState(false);
 
   const anyEstimate = useHass(s => UTILITY_METERS.some(meter => s.entities[meter.priceEntityId]?.attributes?.source === 'estimate'));
@@ -140,7 +140,8 @@ export default function UtilitiesTab({ period, anchor, dataEndMs, result: { data
   const usage = view?.meters.find(candidate => candidate.kind === kind) ?? null;
   const totalChange = changePct(utilityKr(view), utilityKr(lastYear));
 
-  const selected = usage?.bars.find(bar => bar.startMs === selectedMs) ?? null;
+  const chartKey = `${period}:${anchor}:${kind}`;
+  const selected = selection?.key === chartKey ? (usage?.bars.find(bar => bar.startMs === selection.ms) ?? null) : null;
   const selectedValue = selected && (unit === 'kr' ? selected.kr : selected.amount);
   const selectedBefore =
     selected &&
@@ -149,19 +150,21 @@ export default function UtilitiesTab({ period, anchor, dataEndMs, result: { data
     ? changePct(selectedValue ?? null, unit === 'kr' ? selectedBefore.kr : selectedBefore.amount)
     : null;
 
-  const bars: EnergyBar[] = (usage?.bars ?? []).filter(bar => unit !== 'kr' || bar.kr != null).map(bar => ({
-    startMs: bar.startMs,
-    endMs: bar.endMs,
-    kWh: bar.amount,
-    costKr: bar.kr ?? 0,
-    price: null,
-    level: 'unknown',
-    partial: bar.partial,
-  }));
+  const bars: EnergyBar[] = (usage?.bars ?? [])
+    .filter(bar => unit !== 'kr' || bar.kr != null)
+    .map(bar => ({
+      startMs: bar.startMs,
+      endMs: bar.endMs,
+      kWh: bar.amount,
+      costKr: bar.kr ?? 0,
+      price: null,
+      level: 'unknown',
+      partial: bar.partial,
+    }));
 
   const selectMeter = (next: UtilityKind) => {
     setKind(next);
-    setSelectedMs(null);
+    setSelection(null);
   };
 
   return (
@@ -172,7 +175,9 @@ export default function UtilitiesTab({ period, anchor, dataEndMs, result: { data
             Meter detail
             {refreshing && <i className='ev-live-dot ev-updating' aria-label='updating' />}
           </span>
-          {view && hasReadings && !utilityCostsComplete(view) && <span className='plan-note'>Some readings or tariff records are missing.</span>}
+          {view && hasReadings && !utilityCostsComplete(view) && (
+            <span className='plan-note'>Some readings or tariff records are missing.</span>
+          )}
         </div>
         <div className='plan-hero-side'>
           <span className='plan-toggle' role='group' aria-label='Unit'>
@@ -207,12 +212,16 @@ export default function UtilitiesTab({ period, anchor, dataEndMs, result: { data
       </div>
 
       {!view && !pending && (
-        <div className='plan-card plan-card--chart'><StatsState error={error} onRetry={reload} /></div>
+        <div className='plan-card plan-card--chart'>
+          <StatsState error={error} onRetry={reload} />
+        </div>
       )}
       {pending && <p className='plan-note'>ista has not delivered readings for these dates yet.</p>}
       {view && !pending && !hasReadings && <p className='plan-note'>No meter readings for this period.</p>}
-      {view && hasReadings && period !== 'day' && (
-        bars.length > 0 ? (
+      {view &&
+        hasReadings &&
+        period !== 'day' &&
+        (bars.length > 0 ? (
           <div className={`plan-card plan-card--chart ev-meter meter--${kind}`}>
             <EnergyChart
               bars={bars}
@@ -224,11 +233,14 @@ export default function UtilitiesTab({ period, anchor, dataEndMs, result: { data
               nowMs={view.dataEndMs}
               nowLabel={null}
               selectedMs={selected ? selected.startMs : null}
-              onSelect={ms => setSelectedMs(current => (current === ms ? null : ms))}
+              onSelect={ms => setSelection(current => (current?.key === chartKey && current.ms === ms ? null : { key: chartKey, ms }))}
             />
           </div>
-        ) : <p className='plan-note'>No {unit === 'kr' ? 'cost records' : 'readings'} for {meter.name.toLowerCase()} in this period.</p>
-      )}
+        ) : (
+          <p className='plan-note'>
+            No {unit === 'kr' ? 'cost records' : 'readings'} for {meter.name.toLowerCase()} in this period.
+          </p>
+        ))}
 
       {selected && (
         <div className='plan-chips plan-legend'>
@@ -259,8 +271,8 @@ export default function UtilitiesTab({ period, anchor, dataEndMs, result: { data
       {showNote && (
         <p className='plan-note'>
           {anyEstimate && "est. is ista's estimate until the year's statement settles the price. "}
-          {"Metered use only. Fixed water and heat charges are excluded."}
-          {period === 'year' && " This view uses January–December. ista statements run December–November."}
+          {'Metered use only. Fixed water and heat charges are excluded.'}
+          {period === 'year' && ' This view uses January–December. ista statements run December–November.'}
         </p>
       )}
       <div className='ev-grid3'>
