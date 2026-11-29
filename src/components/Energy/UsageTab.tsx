@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Icon } from '@iconify/react';
 import { useEnergyView, type Period } from '../../energy';
-import { stepAnchor } from '../../energy/period';
+import { periodDateLabel, stepAnchor } from '../../energy/period';
 import { krValue } from '../../energy/planView';
 import { assignPriceBands, PRICE_BAND_LABEL, PRICE_BANDS } from '../../energy/priceBands';
-import { bandShares, changeVsPrevious, PREVIOUS_PERIOD } from '../../energy/usageView';
+import { bandShares, changeVsPrevious } from '../../energy/usageView';
 import { formatHomeClock } from '../../energy/homeTime';
 import { EnergyChart } from './EnergyChart';
 import { HourSheet } from './HourSheet';
@@ -53,7 +53,8 @@ export function UsageTab({
   const [clock, setClock] = useState(false);
   const [showBandInfo, setShowBandInfo] = useState(false);
   const { data, loading, refreshing, error, reload, forceReload } = useEnergyView(period, anchorStartMs);
-  const { data: previous } = useEnergyView(period, stepAnchor(period, anchorStartMs, -1));
+  const previousAnchorMs = stepAnchor(period, anchorStartMs, -1);
+  const { data: previous } = useEnergyView(period, previousAnchorMs);
 
   const isDay = period === 'day';
   const prices = useMemo(() => (isDay && data?.price ? assignPriceBands(data.price.points) : []), [data, isDay]);
@@ -86,6 +87,7 @@ export function UsageTab({
         onStep={handleStep}
         nextStepDisabled={nextStepDisabled}
         onForceReload={forceReload}
+        label={nextStepDisabled ? undefined : periodDateLabel(period, anchorStartMs)}
       />
 
       <div className='plan-hero'>
@@ -147,7 +149,7 @@ export function UsageTab({
             <span className='plan-chip plan-chip--ghost'>
               <Icon icon={change <= 0 ? 'mdi:trending-down' : 'mdi:trending-up'} aria-hidden='true' />
               {change > 0 ? '+' : ''}
-              {change} % vs {PREVIOUS_PERIOD[period]}
+              {change} % vs {periodDateLabel(period, previousAnchorMs)}
             </span>
           )}
         </div>
@@ -203,7 +205,7 @@ export function UsageTab({
           onClick={() => setShowBandInfo(value => !value)}
         >
           <Icon icon='mdi:information-outline' aria-hidden='true' />
-          quarters
+          Price bands
         </button>
       </div>
       {showBandInfo && (
@@ -240,7 +242,6 @@ export function UsageTab({
           previous={previous}
           slotMs={selectedMs}
           prices={prices}
-          todayStartMs={todayStartMs}
           onClose={() => setSelectedMs(null)}
         />
       )}

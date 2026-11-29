@@ -10,13 +10,14 @@ interface RoomSheetProps {
   period: Period;
   anchorStartMs: number;
   rangeEndMs: number;
+  periodLabel: string;
   powerByStatId: Readonly<Record<string, number>>;
   onClose: () => void;
 }
 
 /** One room's devices for the period, child meters under the meter that contains them; a device
  * opens its exact cost. */
-export function RoomSheet({ room, period, anchorStartMs, rangeEndMs, powerByStatId, onClose }: RoomSheetProps) {
+export function RoomSheet({ room, period, anchorStartMs, rangeEndMs, periodLabel, powerByStatId, onClose }: RoomSheetProps) {
   const [device, setDevice] = useState<DeviceUsage | null>(null);
 
   const row = (item: DeviceUsage, child: boolean) => {
@@ -33,7 +34,7 @@ export function RoomSheet({ room, period, anchorStartMs, rangeEndMs, powerByStat
           <span className='ev-rname'>{item.name}</span>
           {watts != null && watts >= 1 && (
             <span className='ev-rsub'>
-              <span className='plan-chip plan-chip--tiny plan-chip--ghost'>{Math.round(watts).toLocaleString('da-DK')} W</span>
+              <span className='plan-chip plan-chip--tiny plan-chip--ghost'>{Math.round(watts).toLocaleString('da-DK')} W now</span>
             </span>
           )}
         </span>
@@ -55,6 +56,7 @@ export function RoomSheet({ room, period, anchorStartMs, rangeEndMs, powerByStat
         onClose={onClose}
       >
         <div className='plan-sheet'>
+          <span className='plan-hero-label'>{periodLabel}</span>
           <div className='plan-chips'>
             <span className='plan-chip plan-chip--sky'>{krValue(room.kWh, 1)} kWh</span>
             {room.costKr != null && <span className='plan-chip plan-chip--ghost'>≈ {krValue(room.costKr)} kr</span>}
