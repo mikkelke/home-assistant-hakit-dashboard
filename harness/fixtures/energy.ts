@@ -297,12 +297,17 @@ export function addEnergy(h: HouseBuilder): void {
       { friendly_name: `ista ${name}`, unit_of_measurement: kind === 'heat' ? 'kWh' : 'm³', reading_date: '2026-10-17' },
       { ago: 600 }
     );
-    h.put(
-      `sensor.ista_${kind}_price`,
-      krPerUnit,
-      { friendly_name: `ista ${name} price`, source: kind === 'heat' ? 'estimate' : 'settled' },
-      { ago: 6000 }
-    );
+    const priceId = `sensor.ista_${kind}_price`;
+    const priceAttrs = {
+      friendly_name: `ista ${name} price`,
+      source: kind === 'heat' ? 'estimate' : 'settled',
+      ...(kind === 'heat' && { period_start: '2025-12-01' }),
+    };
+    h.put(priceId, krPerUnit, priceAttrs, { ago: 6000 });
+    h.history[priceId] = [
+      { t: now - 4 * DAY, state: String(krPerUnit), attributes: priceAttrs },
+      { t: now - DAY, state: String(krPerUnit), attributes: priceAttrs },
+    ];
   }
 }
 

@@ -231,21 +231,52 @@ export function utilityCostsComplete(view: UtilityView): boolean {
   return view.meters.length === UTILITY_METERS.length && view.meters.every(meter => meter.costComplete);
 }
 
-/** Today's active estimate applies only to stored costs on or after its known start date.
- * An empty string means the sensor is not an estimate, and 'unknown' is an undated estimate. */
-export function utilityEstimateBasis(view: UtilityView | null, estimateStarts: readonly string[]): 'estimated' | 'possible' | null {
+export interface UtilityTariff {
+  source: 'estimate' | 'settled';
+  startMs: number | null;
+  endMs: number | null;
+}
+
+export function utilityTariff(attributes: Record<string, unknown> | undefined): UtilityTariff | null {
+  const source = attributes?.source;
+  if (source !== 'estimate' && source !== 'settled') return null;
+  const endDay = utilityDateMs(attributes?.period_end);
+  return {
+    source,
+    startMs: utilityDateMs(attributes?.period_start),
+    endMs: endDay == null ? null : nextHomeDayStartMs(endDay),
+  };
+}
+
+/** Form the status from tariff records, independently of any estimated usage days.
+ * The newest daily sample also priced the lagging days, when a tail estimate is shown. */
+export function utilityEstimateBasis(
+  view: UtilityView | null,
+  tariffs: readonly (UtilityTariff | null)[],
+  sampleEndMs: number | null = null
+): 'estimated' | 'possible' | 'unavailable' | null {
   if (!view) return null;
   let possible = false;
+  let unavailable = false;
   for (const [index, { kind }] of UTILITY_METERS.entries()) {
-    const start = estimateStarts[index];
-    if (!start) continue;
-    const priced = view.meters.find(meter => meter.kind === kind)?.bars.filter(bar => bar.kr != null) ?? [];
-    if (priced.length === 0) continue;
-    const estimateStart = utilityDateMs(start);
-    if (estimateStart == null) possible = true;
-    else if (priced.some(bar => Math.min(bar.endMs, view.dataEndMs) > estimateStart)) return 'estimated';
+    const bars = view.meters.find(meter => meter.kind === kind)?.bars ?? [];
+    const costEndMs = bars.reduce(
+      (end, bar) => (bar.kr == null ? end : Math.max(end, Math.min(bar.endMs, view.dataEndMs))),
+      sampleEndMs ?? 0
+    );
+    if (!costEndMs) continue;
+    const tariff = tariffs[index];
+    if (!tariff) {
+      unavailable = true;
+    } else if (tariff.source === 'settled' && tariff.endMs != null && tariff.endMs < costEndMs) {
+      // ista keeps using the latest statement's tariff after its actual period when no new price is set.
+      return 'estimated';
+    } else if (tariff.source === 'estimate') {
+      if (tariff.startMs == null) possible = true;
+      else if (costEndMs > tariff.startMs) return 'estimated';
+    }
   }
-  return possible ? 'possible' : null;
+  return possible ? 'possible' : unavailable ? 'unavailable' : null;
 }
 
 function knownSum(values: readonly (number | null)[]): number | null {

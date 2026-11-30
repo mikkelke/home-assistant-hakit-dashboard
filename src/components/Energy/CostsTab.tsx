@@ -8,6 +8,7 @@ import { HOME_CALENDAR, labelFor, nextDisabled, periodDateLabel } from '../../en
 import { krValue } from '../../energy/planView';
 import { utilityCostsComplete, utilityDataEndMs, utilityEstimateBasis, utilityTailEstimate } from '../../energy/utilities';
 import { useUtilitiesView, useUtilityDailyBasis } from '../../energy/useUtilitiesView';
+import { useUtilityTariffs } from '../../energy/useUtilityTariffs';
 import { BillTab } from './BillTab';
 import type { CostsSource } from './energyTab';
 import { PeriodPicker } from './PeriodPicker';
@@ -39,14 +40,13 @@ interface SourceCardProps {
   name: string;
   icon: string;
   cost: number | null;
-  note: string;
-  basis?: string | null;
+  notes: readonly (string | null)[];
   approximate?: boolean;
   selected: boolean;
   onSelect: () => void;
 }
 
-function SourceCard({ name, icon, cost, note, basis, approximate, selected, onSelect }: SourceCardProps) {
+function SourceCard({ name, icon, cost, notes, approximate, selected, onSelect }: SourceCardProps) {
   return (
     <button type='button' className={`costs-source ${selected ? 'costs-source--selected' : ''}`} aria-pressed={selected} onClick={onSelect}>
       <span className='costs-source-name'>
@@ -56,8 +56,14 @@ function SourceCard({ name, icon, cost, note, basis, approximate, selected, onSe
       <span className='costs-source-value'>
         {cost == null ? '—' : `${approximate ? '≈ ' : ''}${krValue(cost, approximate ? 0 : 2)} kr`}
       </span>
-      <span className='costs-source-note'>{note}</span>
-      {basis && <span className='costs-source-note'>{basis}</span>}
+      {notes.map(
+        note =>
+          note && (
+            <span key={note} className='costs-source-note'>
+              {note}
+            </span>
+          )
+      )}
     </button>
   );
 }
@@ -68,12 +74,7 @@ export default function CostsTab({ nowMs, period, anchor, source, onPeriodChange
   const end = HOME_CALENDAR.step(period, start, 1);
   const today = HOME_CALENDAR.startOf('day', nowMs);
   const readingDates = useHass(s => UTILITY_METERS.map(meter => s.entities[meter.entityId]?.attributes?.reading_date ?? '').join('|'));
-  const estimateStarts = useHass(s =>
-    UTILITY_METERS.map(meter => {
-      const attributes = s.entities[meter.priceEntityId]?.attributes;
-      return attributes?.source === 'estimate' ? (attributes.period_start ?? 'unknown') : '';
-    }).join('|')
-  );
+  const tariffs = useUtilityTariffs(today);
   const reportedEnd = utilityDataEndMs(readingDates.split('|'));
   const baseline = useUtilityDailyBasis(today, reportedEnd);
   const dataEnd = reportedEnd ?? baseline?.dataEndMs ?? null;
@@ -82,8 +83,8 @@ export default function CostsTab({ nowMs, period, anchor, source, onPeriodChange
   const bill = useMemo(() => (electricity.data?.bars.length ? assembleBill(electricity.data, nowMs) : null), [electricity.data, nowMs]);
   const utilityView = utilities.data?.view ?? null;
   const utilityCost = utilityView?.kr ?? null;
-  const estimate = utilityEstimateBasis(utilityView, estimateStarts.split('|'));
   const tail = utilityTailEstimate(utilityView, baseline, dataEnd, nowMs);
+  const estimate = utilityEstimateBasis(utilityView, tariffs, tail ? (baseline?.dataEndMs ?? null) : null);
 
   const electricityNote = bill
     ? period === 'day' || period === 'week'
@@ -105,13 +106,17 @@ export default function CostsTab({ nowMs, period, anchor, source, onPeriodChange
     if (utilityCost != null && dataEnd != null && dataEnd < end) utilityNote += ` · data to ${shortDate(dataEnd - 1)}`;
   }
 
-  const utilityBasis =
+  const readingBasis =
     tail && dataEnd != null
-      ? `Readings to ${shortDate(dataEnd - 1)} · ${tail.days} estimated ${tail.days === 1 ? 'day' : 'days'}`
-      : estimate === 'estimated'
-        ? 'Includes estimated tariffs'
-        : estimate === 'possible'
-          ? 'May include estimated tariffs'
+      ? `Readings to ${shortDate(dataEnd - 1)} · ${tail.days} ${tail.days === 1 ? 'day' : 'days'} of estimated usage`
+      : null;
+  const tariffBasis =
+    estimate === 'estimated'
+      ? 'Includes estimated tariffs'
+      : estimate === 'possible'
+        ? 'May include estimated tariffs'
+        : estimate === 'unavailable'
+          ? 'Tariff status unavailable'
           : null;
   if (tail) utilityNote = `Based on ${tail.sampleDays} measured days · excludes fixed charges`;
   const date = labelDate(start);
@@ -147,7 +152,7 @@ export default function CostsTab({ nowMs, period, anchor, source, onPeriodChange
           name='Electricity'
           icon='mdi:flash-outline'
           cost={bill?.totalKr ?? null}
-          note={electricityNote}
+          notes={[electricityNote]}
           selected={source === 'electricity'}
           onSelect={() => onSourceChange('electricity')}
         />
@@ -155,9 +160,8 @@ export default function CostsTab({ nowMs, period, anchor, source, onPeriodChange
           name='Water & heat'
           icon='mdi:water-boiler'
           cost={tail?.kr ?? utilityCost}
-          approximate={!!tail || estimate != null}
-          note={utilityNote}
-          basis={utilityBasis}
+          approximate={!!tail || estimate === 'estimated' || estimate === 'possible'}
+          notes={[utilityNote, readingBasis, tariffBasis]}
           selected={source === 'utilities'}
           onSelect={() => onSourceChange('utilities')}
         />
