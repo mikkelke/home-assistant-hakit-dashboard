@@ -3,14 +3,17 @@ import { useHass } from '@hakit/core';
 import type { Connection } from 'home-assistant-js-websocket';
 import { UTILITY_METERS, UTILITY_STATS_SOURCE } from '../config/utilities';
 import { dedupeFetch, getCached, setCached } from './cache';
+import { homeWallTime, homeWallTimeToMs } from './homeTime';
 import { HOME_CALENDAR } from './period';
 import type { Period } from './types';
 import {
   assembleUtilityView,
   periodDataEndMs,
+  utilityDailyBasis,
   utilityStatIds,
   utilityStatsWindows,
   yearEarlier,
+  type UtilityDailyBasis,
   type UtilityStatMap,
   type UtilityView,
 } from './utilities';
@@ -153,4 +156,40 @@ export function useUtilitiesView(period: Period, anchorStartMs: number, dataEndM
     error: current ? result.error : null,
     reload,
   };
+}
+
+/** One short recorder query, independent of the selected display period. */
+export function useUtilityDailyBasis(todayMs: number, dataEndMs: number | null): UtilityDailyBasis | null {
+  const connection = useHass(s => s.connection);
+  const [sample, setSample] = useState<{ key: string; basis: UtilityDailyBasis | null }>();
+  const { year, month, day } = homeWallTime(todayMs);
+  const start = homeWallTimeToMs(year, month, day - 35);
+  const end = Math.min(todayMs, dataEndMs ?? todayMs);
+  const key = `utility-daily-basis:${end}`;
+
+  useEffect(() => {
+    if (!connection || end <= start) return;
+    let active = true;
+    const read = () => {
+      dedupeFetch(key, Date.now(), async () => {
+        const ids = await loadStatIds(connection);
+        return utilityDailyBasis(await loadView(connection, ids, 'month', start, end, end));
+      }).then(
+        basis => {
+          if (active) setSample({ key, basis });
+        },
+        () => {
+          if (active) setSample({ key, basis: null });
+        }
+      );
+    };
+    read();
+    connection.addEventListener('ready', read);
+    return () => {
+      active = false;
+      connection.removeEventListener('ready', read);
+    };
+  }, [connection, end, key, start]);
+
+  return sample?.key === key ? sample.basis : null;
 }

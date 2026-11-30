@@ -7,7 +7,7 @@
  * a statistics request's end up to the end of its bucket and cannot cut a month bucket short, so rows
  * are cut here, and a year view reads its unfinished month by day. */
 import { UTILITY_METERS, UTILITY_YEAR_START_MONTH, type UtilityKind } from '../config/utilities';
-import { homeMonthStartMs, homeWallTime, homeWallTimeToMs, nextHomeDayStartMs } from './homeTime';
+import { homeDayStartMs, homeMonthStartMs, homeWallTime, homeWallTimeToMs, nextHomeDayStartMs } from './homeTime';
 import { HOME_CALENDAR, type PeriodCalendar } from './period';
 import type { Period, StatisticsResponse } from './types';
 
@@ -182,6 +182,48 @@ export function assembleUtilityView(
     });
   }
   return { period, startMs, endMs, dataEndMs, meters, kr: knownSum(meters.map(meter => meter.kr)) };
+}
+
+export interface UtilityDailyBasis {
+  dataEndMs: number;
+  /** Complete daily water and heat costs, newest first. */
+  days: number[];
+}
+
+/** Use only dates with a valid daily cost for each of the three meters. */
+export function utilityDailyBasis(view: UtilityView): UtilityDailyBasis | null {
+  const byMeter = UTILITY_METERS.map(
+    ({ kind }) => new Map(view.meters.find(meter => meter.kind === kind)?.bars.map(bar => [bar.startMs, bar.kr]))
+  );
+  const complete = [...byMeter[0].keys()]
+    .sort((a, b) => b - a)
+    .flatMap(start => {
+      const costs = byMeter.map(meter => meter.get(start));
+      if (costs.some(cost => cost == null || !Number.isFinite(cost) || cost < 0)) return [];
+      return [{ start, kr: costs.reduce<number>((total, cost) => total + (cost ?? 0), 0) }];
+    });
+  if (!complete.length) return null;
+  return { dataEndMs: nextHomeDayStartMs(complete[0].start), days: complete.slice(0, 14).map(day => day.kr) };
+}
+
+/** Extend complete recorded costs to the end of today or to the period end, whichever comes first. */
+export function utilityTailEstimate(
+  view: UtilityView | null,
+  baseline: UtilityDailyBasis | null,
+  dataEndMs: number | null,
+  nowMs: number
+): { kr: number; days: number; sampleDays: number } | null {
+  if (!view || !baseline || dataEndMs == null || baseline.days.length < 7 || baseline.dataEndMs < dataEndMs) return null;
+  const todayEnd = nextHomeDayStartMs(homeDayStartMs(nowMs));
+  const { year, month, day } = homeWallTime(todayEnd);
+  if (dataEndMs < homeWallTimeToMs(year, month, day - 21)) return null;
+  const start = Math.max(view.startMs, dataEndMs);
+  const end = Math.min(view.endMs, todayEnd);
+  if (end <= start || (view.startMs < dataEndMs && !utilityCostsComplete(view))) return null;
+  let days = 0;
+  for (let day = start; day < end; day = nextHomeDayStartMs(day)) days++;
+  const dailyKr = baseline.days.reduce((sum, cost) => sum + cost, 0) / baseline.days.length;
+  return { kr: (view.kr ?? 0) + dailyKr * days, days, sampleDays: baseline.days.length };
 }
 
 /** Whether all three source costs include every bucket through the selected range's data cutoff. */

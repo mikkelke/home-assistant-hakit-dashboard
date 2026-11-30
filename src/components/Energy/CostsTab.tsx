@@ -6,8 +6,8 @@ import { assembleBill, useEnergyView, type Period } from '../../energy';
 import { homeWallTime } from '../../energy/homeTime';
 import { HOME_CALENDAR, labelFor, nextDisabled, periodDateLabel } from '../../energy/period';
 import { krValue } from '../../energy/planView';
-import { utilityCostsComplete, utilityDataEndMs, utilityEstimateBasis } from '../../energy/utilities';
-import { useUtilitiesView } from '../../energy/useUtilitiesView';
+import { utilityCostsComplete, utilityDataEndMs, utilityEstimateBasis, utilityTailEstimate } from '../../energy/utilities';
+import { useUtilitiesView, useUtilityDailyBasis } from '../../energy/useUtilitiesView';
 import { BillTab } from './BillTab';
 import type { CostsSource } from './energyTab';
 import { PeriodPicker } from './PeriodPicker';
@@ -41,18 +41,21 @@ interface SourceCardProps {
   cost: number | null;
   note: string;
   basis?: string | null;
+  approximate?: boolean;
   selected: boolean;
   onSelect: () => void;
 }
 
-function SourceCard({ name, icon, cost, note, basis, selected, onSelect }: SourceCardProps) {
+function SourceCard({ name, icon, cost, note, basis, approximate, selected, onSelect }: SourceCardProps) {
   return (
     <button type='button' className={`costs-source ${selected ? 'costs-source--selected' : ''}`} aria-pressed={selected} onClick={onSelect}>
       <span className='costs-source-name'>
         <Icon icon={icon} aria-hidden='true' />
         {name}
       </span>
-      <span className='costs-source-value'>{cost == null ? '—' : `${krValue(cost)} kr`}</span>
+      <span className='costs-source-value'>
+        {cost == null ? '—' : `${approximate ? '≈ ' : ''}${krValue(cost, approximate ? 0 : 2)} kr`}
+      </span>
       <span className='costs-source-note'>{note}</span>
       {basis && <span className='costs-source-note'>{basis}</span>}
     </button>
@@ -71,13 +74,16 @@ export default function CostsTab({ nowMs, period, anchor, source, onPeriodChange
       return attributes?.source === 'estimate' ? (attributes.period_start ?? 'unknown') : '';
     }).join('|')
   );
-  const dataEnd = utilityDataEndMs(readingDates.split('|'));
+  const reportedEnd = utilityDataEndMs(readingDates.split('|'));
+  const baseline = useUtilityDailyBasis(today, reportedEnd);
+  const dataEnd = reportedEnd ?? baseline?.dataEndMs ?? null;
   const electricity = useEnergyView(period, start, HOME_CALENDAR);
   const utilities = useUtilitiesView(period, start, dataEnd);
   const bill = useMemo(() => (electricity.data?.bars.length ? assembleBill(electricity.data, nowMs) : null), [electricity.data, nowMs]);
   const utilityView = utilities.data?.view ?? null;
   const utilityCost = utilityView?.kr ?? null;
   const estimate = utilityEstimateBasis(utilityView, estimateStarts.split('|'));
+  const tail = utilityTailEstimate(utilityView, baseline, dataEnd, nowMs);
 
   const electricityNote = bill
     ? period === 'day' || period === 'week'
@@ -100,7 +106,14 @@ export default function CostsTab({ nowMs, period, anchor, source, onPeriodChange
   }
 
   const utilityBasis =
-    estimate === 'estimated' ? 'Includes estimated tariffs' : estimate === 'possible' ? 'May include estimated tariffs' : null;
+    tail && dataEnd != null
+      ? `Readings to ${shortDate(dataEnd - 1)} · ${tail.days} estimated ${tail.days === 1 ? 'day' : 'days'}`
+      : estimate === 'estimated'
+        ? 'Includes estimated tariffs'
+        : estimate === 'possible'
+          ? 'May include estimated tariffs'
+          : null;
+  if (tail) utilityNote = `Based on ${tail.sampleDays} measured days · excludes fixed charges`;
   const date = labelDate(start);
   const defaultLabel = labelFor(period, date, labelDate(today));
   const dateLabel = periodDateLabel(period, date);
@@ -141,7 +154,8 @@ export default function CostsTab({ nowMs, period, anchor, source, onPeriodChange
         <SourceCard
           name='Water & heat'
           icon='mdi:water-boiler'
-          cost={utilityCost}
+          cost={tail?.kr ?? utilityCost}
+          approximate={!!tail || estimate != null}
           note={utilityNote}
           basis={utilityBasis}
           selected={source === 'utilities'}

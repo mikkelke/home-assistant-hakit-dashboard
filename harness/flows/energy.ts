@@ -72,7 +72,8 @@ export const energyFlows: Flow[] = [
       const water = energy.getByRole('button', { name: /^Water & heat/ });
       await expect(electricity).toHaveAttribute('aria-pressed', 'true');
       await period('Day')(page);
-      await expect(water).toContainText('Readings pending');
+      await expect(water).toContainText('≈');
+      await expect(water).toContainText('measured days');
       await expect(electricity).toContainText('Includes allocated fixed fees');
       await water.click();
       await expect(page).toHaveURL(/#energy=utilities$/);
