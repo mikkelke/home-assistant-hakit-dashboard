@@ -99,7 +99,7 @@ export const energyFlows: Flow[] = [
       await expect(chart).toHaveAttribute('aria-valuemax', '48');
       await expect(next).toBeDisabled();
 
-      session.ha.setState('sensor.energi_data_service', 'unavailable', {});
+      session.ha.setState('sensor.energi_data_service', 'unavailable', { raw_today: null, raw_tomorrow: null, tomorrow_valid: false });
       await expect(energy.getByText('No electricity prices right now.')).toBeVisible();
       await previous.click();
       await expect(chart).toHaveAttribute('aria-valuemax', '24');
