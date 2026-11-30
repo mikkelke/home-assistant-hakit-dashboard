@@ -94,6 +94,7 @@ export function UsageTab({
         <div className='plan-hero-main'>
           <span className='plan-hero-label'>
             {inProgress ? `So far · ${formatHomeClock(nowMs)}` : 'Total'}
+            {data && unit === 'kr' && ' · excl. fixed fees'}
             {refreshing && <i className='ev-live-dot ev-updating' aria-label='updating' />}
           </span>
           <span className='plan-hero-num'>
@@ -103,7 +104,7 @@ export function UsageTab({
           {data && (
             <span className='plan-chips'>
               <span className='plan-chip plan-chip--ghost'>
-                {amount(otherTotal, other)} {other === 'kr' ? 'kr' : 'kWh'}
+                {amount(otherTotal, other)} {other === 'kr' ? 'kr excl. fixed fees' : 'kWh'}
               </span>
               {avgPrice != null && <span className='plan-chip plan-chip--ghost'>avg {krValue(avgPrice)} kr/kWh</span>}
             </span>
