@@ -611,3 +611,7 @@ button.plan-approw:active,
     transition: none;
   }
 }
+
+.plan-price-today {
+  min-height: 44px;
+}

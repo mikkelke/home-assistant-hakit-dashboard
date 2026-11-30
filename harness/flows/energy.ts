@@ -1,5 +1,7 @@
 import { expect } from '@playwright/test';
 import type { Flow } from '../flow';
+import { priceAt } from '../fixtures/energy';
+import { homeWallTimeToMs } from '../../src/energy/homeTime';
 
 const TABS = ['live', 'plan', 'usage', 'rooms', 'bill', 'utilities'] as const;
 const ENERGY = '.energy-page .energy-page-content';
@@ -50,6 +52,58 @@ export const energyFlows: Flow[] = [
       await shots.page.locator('.ev-rrow').first().click();
       await shots.page.waitForTimeout(500);
       await shots.shot('energy-rooms-sheet');
+    },
+  },
+  {
+    name: 'energy recorded prices',
+    open: { hash: '#energy=plan' },
+    ready: ENERGY,
+    run: async shots => {
+      const { page, session } = shots;
+      const energy = page.locator('.energy-page');
+      const chart = energy.getByRole('slider', { name: 'Electricity price by hour' });
+      const date = energy.getByRole('group', { name: 'Electricity price date' });
+      const previous = date.getByRole('button', { name: 'Previous day' });
+      const next = date.getByRole('button', { name: 'Next day' });
+      const washer = energy.getByRole('button', { name: 'Washer plan', exact: true });
+      await expect(chart).toHaveAttribute('aria-valuemax', '48');
+      await expect(next).toBeDisabled();
+      const washerPlan = await washer.locator('..').innerText();
+
+      await previous.click();
+      await expect(date).toContainText('20 Oct 2026');
+      await expect(chart).toHaveAttribute('aria-valuemax', '24');
+      await expect(chart).toHaveAttribute('aria-valuetext', /Recorded/);
+      await expect(energy.locator('.plan-price-curve .plan-now-line')).toHaveCount(0);
+      await expect(washer.locator('..')).toHaveText(washerPlan);
+
+      const box = await chart.boundingBox();
+      if (!box) throw new Error('Price chart is not visible');
+      await chart.tap({ position: { x: (box.width * 4.5) / 24, y: box.height * 0.5 } });
+      const rate = priceAt(homeWallTimeToMs(2026, 10, 20, 4)).toLocaleString('da-DK', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 5,
+      });
+      await expect(chart).toHaveAttribute('aria-valuetext', new RegExp(`04:00–05:00, ${rate} kr/kWh, Recorded`));
+      await chart.press('ArrowRight');
+      await expect(chart).toHaveAttribute('aria-valuetext', /05:00–06:00/);
+
+      await previous.click();
+      await expect(date).toContainText('19 Oct 2026');
+      await next.click();
+      await expect(date).toContainText('20 Oct 2026');
+      await expect(chart).toHaveAttribute('aria-valuetext', /Recorded/);
+      await shots.shot('energy-prices-previous-day');
+
+      await energy.getByRole('button', { name: 'Today', exact: true }).click();
+      await expect(chart).toHaveAttribute('aria-valuemax', '48');
+      await expect(next).toBeDisabled();
+
+      session.ha.setState('sensor.energi_data_service', 'unavailable', {});
+      await expect(energy.getByText('No electricity prices right now.')).toBeVisible();
+      await previous.click();
+      await expect(chart).toHaveAttribute('aria-valuemax', '24');
+      await expect(chart).toHaveAttribute('aria-valuetext', /Recorded/);
     },
   },
   {
