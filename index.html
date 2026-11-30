@@ -9,22 +9,25 @@
     <script>
       // A cached index.html can outlive the hashed assets it names (HA serves /local with a 31-day max-age and deploys
       // prune old assets). When one of them fails to load, reload once under a fresh URL so the current index.html is fetched.
+      let reloadingStaleAsset = false;
       addEventListener(
         'error',
         function (e) {
           var t = e.target;
           var url = t && (t.src || t.href);
-          if (!url || url.indexOf('/assets/') < 0) return;
+          if (!url || url.indexOf('/assets/') < 0 || reloadingStaleAsset) return;
           var key = 'ha-dashboard:stale-asset-reload';
+          var next = new URL(location.href);
+          var now = Date.now();
           try {
             var last = Number(sessionStorage.getItem(key));
-            if (last && Date.now() - last < 60000) return;
-            sessionStorage.setItem(key, String(Date.now()));
+            if (String(last) === next.searchParams.get('_v') && now >= last && now - last < 60000) return;
+            sessionStorage.setItem(key, String(now));
           } catch (_) {
             return;
           }
-          var next = new URL(location.href);
-          next.searchParams.set('_v', String(Date.now()));
+          next.searchParams.set('_v', String(now));
+          reloadingStaleAsset = true;
           location.replace(next.toString());
         },
         true
