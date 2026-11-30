@@ -3,14 +3,14 @@ import { useHass } from '@hakit/core';
 import type { Connection } from 'home-assistant-js-websocket';
 import { UTILITY_METERS } from '../config/utilities';
 import type { RawHistoryEntry } from '../utils/temperatureHistory';
-import { utilityTariff, type UtilityTariff } from './utilities';
+import { utilityRate, type UtilityRate } from './utilities';
 
-type TariffsByEntity = Record<string, UtilityTariff>;
+type RatesByEntity = Record<string, UtilityRate>;
 type HistoryRow = RawHistoryEntry & { a?: Record<string, unknown> };
 
 const HISTORY_WINDOW_MS = 90 * 86_400_000;
 
-async function readRecordedTariffs(connection: Connection, ids: string[]): Promise<TariffsByEntity> {
+async function readRecordedTariffs(connection: Connection, ids: string[]): Promise<RatesByEntity> {
   const now = Date.now();
   const rows = await connection.sendMessagePromise<Record<string, HistoryRow[]>>({
     type: 'history/history_during_period',
@@ -21,33 +21,38 @@ async function readRecordedTariffs(connection: Connection, ids: string[]): Promi
     no_attributes: false,
     significant_changes_only: false,
   });
-  const tariffs: TariffsByEntity = {};
+  const rates: RatesByEntity = {};
   for (const id of ids) {
     // Recorder returns the oldest entries first. Offline rows often lose provenance entirely.
     const history = rows[id] ?? [];
     for (let index = history.length - 1; index >= 0; index--) {
       const row = history[index];
-      const tariff = utilityTariff(row.a ?? row.attributes);
-      if (tariff) {
-        tariffs[id] = tariff;
+      const rate = utilityRate(row.s ?? row.state, row.a ?? row.attributes, true);
+      if (rate) {
+        rates[id] = rate;
         break;
       }
     }
   }
-  return tariffs;
+  return rates;
 }
 
-/** Live provenance wins. While ista is unavailable, use the last known source and its effective dates. */
-export function useUtilityTariffs(todayMs: number): (UtilityTariff | null)[] {
+/** Live rates win. While ista is unavailable, recover each price and its provenance from one recorder row. */
+export function useUtilityTariffs(todayMs: number): (UtilityRate | null)[] {
   const connection = useHass(s => s.connection);
   const liveKey = useHass(s =>
-    JSON.stringify(UTILITY_METERS.map(({ priceEntityId }) => utilityTariff(s.entities[priceEntityId]?.attributes)))
+    JSON.stringify(
+      UTILITY_METERS.map(({ priceEntityId }) => {
+        const entity = s.entities[priceEntityId];
+        return utilityRate(entity?.state, entity?.attributes, false);
+      })
+    )
   );
-  const live = useMemo(() => JSON.parse(liveKey) as (UtilityTariff | null)[], [liveKey]);
+  const live = useMemo(() => JSON.parse(liveKey) as (UtilityRate | null)[], [liveKey]);
   const missing = UTILITY_METERS.filter((_, index) => !live[index])
     .map(({ priceEntityId }) => priceEntityId)
     .join('|');
-  const [recorded, setRecorded] = useState<{ connection: Connection; tariffs: TariffsByEntity }>();
+  const [recorded, setRecorded] = useState<{ connection: Connection; rates: RatesByEntity }>();
 
   useEffect(() => {
     if (!connection || !missing) return;
@@ -55,11 +60,11 @@ export function useUtilityTariffs(todayMs: number): (UtilityTariff | null)[] {
     const ids = missing.split('|');
     const read = () => {
       void readRecordedTariffs(connection, ids).then(
-        tariffs => {
-          if (active) setRecorded({ connection, tariffs });
+        rates => {
+          if (active) setRecorded({ connection, rates });
         },
         () => {
-          if (active) setRecorded({ connection, tariffs: {} });
+          if (active) setRecorded({ connection, rates: {} });
         }
       );
     };
@@ -71,6 +76,6 @@ export function useUtilityTariffs(todayMs: number): (UtilityTariff | null)[] {
     };
   }, [connection, missing, todayMs]);
 
-  const fallback = recorded?.connection === connection ? recorded?.tariffs : undefined;
+  const fallback = recorded?.connection === connection ? recorded?.rates : undefined;
   return UTILITY_METERS.map(({ priceEntityId }, index) => live[index] ?? fallback?.[priceEntityId] ?? null);
 }

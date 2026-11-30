@@ -11,7 +11,7 @@ import {
   utilityEstimateBasis,
   utilityTariff,
   utilityKr,
-  utilityPrice,
+  utilityRate,
   utilityStatIds,
   utilityStatsWindows,
   utilityTailEstimate,
@@ -170,17 +170,18 @@ describe('accounting years', () => {
   });
 });
 
-describe('estimate marking', () => {
-  it('marks a price as an estimate only when ista says so', () => {
-    expect(utilityPrice('56.36', 'estimate')).toEqual({ kr: 56.36, estimate: true });
-    expect(utilityPrice('92.39', 'settled')).toEqual({ kr: 92.39, estimate: false });
-    expect(utilityPrice('1.031', undefined)).toEqual({ kr: 1.031, estimate: false });
+describe('unit rates', () => {
+  it('carries the amount and provenance from the same live or recorded price', () => {
+    const estimate = { source: 'estimate', period_start: '2025-12-01' };
+    expect(utilityRate('56.36', estimate, true)).toEqual({ kr: 56.36, tariff: utilityTariff(estimate), recorded: true });
+    expect(utilityRate('1.031', undefined, false)).toEqual({ kr: 1.031, tariff: null, recorded: false });
   });
 
-  it('has no price without a number', () => {
-    expect(utilityPrice('unavailable', 'estimate')).toBeNull();
-    expect(utilityPrice('', 'estimate')).toBeNull();
-    expect(utilityPrice(undefined, undefined)).toBeNull();
+  it('requires a numeric rate even if provenance is available', () => {
+    const estimate = { source: 'estimate', period_start: '2025-12-01' };
+    expect(utilityRate('unavailable', estimate, false)).toBeNull();
+    expect(utilityRate('', estimate, true)).toBeNull();
+    expect(utilityRate(undefined, undefined, true)).toBeNull();
   });
 });
 

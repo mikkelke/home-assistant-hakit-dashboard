@@ -66,15 +66,17 @@ export const energyFlows: Flow[] = [
     name: 'energy costs shared period',
     open: { hash: '#energy=bill' },
     ready: ENERGY,
-    run: async ({ page, session }) => {
+    run: async shots => {
+      const { page, session } = shots;
       const energy = page.locator('.energy-page');
       const electricity = energy.getByRole('button', { name: /^Electricity/ });
       const water = energy.getByRole('button', { name: /^Water & heat/ });
+      const info = energy.getByRole('button', { name: 'About these numbers' });
       await expect(electricity).toHaveAttribute('aria-pressed', 'true');
       await period('Day')(page);
       await expect(water).toContainText('≈');
-      await expect(water).toContainText('measured days');
-      await expect(electricity).toContainText('Includes allocated fixed fees');
+      await expect(electricity).toContainText('kr');
+      await expect(energy.locator('.costs-source-note')).toHaveCount(0);
       await water.click();
       await expect(page).toHaveURL(/#energy=utilities$/);
       await expect(energy.locator('.period-picker-label')).toContainText('Today');
@@ -82,17 +84,33 @@ export const energyFlows: Flow[] = [
 
       await period('Week')(page);
       await energy.getByRole('button', { name: 'Previous period' }).click();
-      await expect(water).toContainText('Readings to 17.10');
-      await expect(water).toContainText('1 day of estimated usage');
-      session.ha.setState('sensor.ista_heat_price', 'unavailable', { friendly_name: 'ista heat price' });
-      await expect(water).toContainText('Includes estimated tariffs');
+      await expect(water).toContainText('≈');
+      await expect(water).not.toContainText('Readings to');
+      await expect(info).toHaveAttribute('aria-expanded', 'false');
+      await info.click();
+      const disclosure = energy.getByText(/Readings to 17\.10/);
+      await expect(disclosure).toContainText('1 day of estimated usage');
+      await expect(disclosure).toContainText('Includes estimated tariffs');
+      await expect(disclosure).toContainText('Fixed water and heat charges are excluded');
       await expect(energy.getByRole('button', { name: 'Week', exact: true })).toHaveAttribute('aria-pressed', 'true');
       const week = await energy.locator('.period-picker-label').innerText();
+      const unitPrices = energy.locator('.ev-stat.ev-meter');
+      session.ha.setState('sensor.ista_heat_price', 'unavailable', { friendly_name: 'ista heat price' });
+      await expect(unitPrices.filter({ hasText: 'Heat' })).toContainText('Last known');
+      for (const kind of ['cold_water', 'hot_water']) {
+        session.ha.setState(`sensor.ista_${kind}_price`, 'unavailable', { friendly_name: `ista ${kind} price` });
+      }
       await energy.getByRole('tab', { name: 'Live' }).click();
       await energy.getByRole('tab', { name: 'Costs' }).click();
-      await expect(water).toContainText('Includes estimated tariffs');
       await expect(water).toHaveAttribute('aria-pressed', 'true');
       await expect(energy.locator('.period-picker-label')).toHaveText(week);
+      await expect(unitPrices.filter({ hasText: 'Cold water' })).toContainText('14,60');
+      await expect(unitPrices.filter({ hasText: 'Hot water' })).toContainText('73,40');
+      await expect(unitPrices.filter({ hasText: 'Heat' })).toContainText('≈ 0,960');
+      await expect(energy.getByText('Last known unit prices')).toBeVisible();
+      await expect(unitPrices.getByText('Last known')).toHaveCount(0);
+      await energy.locator('.energy-page-content').evaluate(node => node.scrollTo({ top: node.scrollHeight }));
+      await shots.shot('energy-offline-utility-prices');
 
       await electricity.click();
       await expect(page).toHaveURL(/#energy=bill$/);

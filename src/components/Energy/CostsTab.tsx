@@ -40,13 +40,13 @@ interface SourceCardProps {
   name: string;
   icon: string;
   cost: number | null;
-  notes: readonly (string | null)[];
+  status: string;
   approximate?: boolean;
   selected: boolean;
   onSelect: () => void;
 }
 
-function SourceCard({ name, icon, cost, notes, approximate, selected, onSelect }: SourceCardProps) {
+function SourceCard({ name, icon, cost, status, approximate, selected, onSelect }: SourceCardProps) {
   return (
     <button type='button' className={`costs-source ${selected ? 'costs-source--selected' : ''}`} aria-pressed={selected} onClick={onSelect}>
       <span className='costs-source-name'>
@@ -56,14 +56,7 @@ function SourceCard({ name, icon, cost, notes, approximate, selected, onSelect }
       <span className='costs-source-value'>
         {cost == null ? '—' : `${approximate ? '≈ ' : ''}${krValue(cost, approximate ? 0 : 2)} kr`}
       </span>
-      {notes.map(
-        note =>
-          note && (
-            <span key={note} className='costs-source-note'>
-              {note}
-            </span>
-          )
-      )}
+      {cost == null && <span className='costs-source-note'>{status}</span>}
     </button>
   );
 }
@@ -74,7 +67,7 @@ export default function CostsTab({ nowMs, period, anchor, source, onPeriodChange
   const end = HOME_CALENDAR.step(period, start, 1);
   const today = HOME_CALENDAR.startOf('day', nowMs);
   const readingDates = useHass(s => UTILITY_METERS.map(meter => s.entities[meter.entityId]?.attributes?.reading_date ?? '').join('|'));
-  const tariffs = useUtilityTariffs(today);
+  const rates = useUtilityTariffs(today);
   const reportedEnd = utilityDataEndMs(readingDates.split('|'));
   const baseline = useUtilityDailyBasis(today, reportedEnd);
   const dataEnd = reportedEnd ?? baseline?.dataEndMs ?? null;
@@ -84,41 +77,44 @@ export default function CostsTab({ nowMs, period, anchor, source, onPeriodChange
   const utilityView = utilities.data?.view ?? null;
   const utilityCost = utilityView?.kr ?? null;
   const tail = utilityTailEstimate(utilityView, baseline, dataEnd, nowMs);
-  const estimate = utilityEstimateBasis(utilityView, tariffs, tail ? (baseline?.dataEndMs ?? null) : null);
+  const estimate = utilityEstimateBasis(
+    utilityView,
+    rates.map(rate => rate?.tariff ?? null),
+    tail ? (baseline?.dataEndMs ?? null) : null
+  );
 
-  const electricityNote = bill
-    ? period === 'day' || period === 'week'
-      ? 'Includes allocated fixed fees'
-      : 'Includes fixed fees'
-    : electricity.error
-      ? 'Costs unavailable'
-      : electricity.loading
-        ? 'Loading electricity costs'
-        : 'No costs recorded';
+  const electricityStatus = electricity.error
+    ? 'Costs unavailable'
+    : electricity.loading
+      ? 'Loading electricity costs'
+      : 'No costs recorded';
+  const utilitiesPending = dataEnd != null && dataEnd <= start;
+  const utilityStatus = utilitiesPending
+    ? 'Readings pending'
+    : utilities.error
+      ? 'Meter data unavailable'
+      : utilityView
+        ? 'No costs recorded'
+        : 'Loading meter data';
 
-  let utilityNote = 'Loading meter data';
-  if (dataEnd != null && dataEnd <= start) utilityNote = `Readings pending · data to ${shortDate(dataEnd - 1)}`;
-  else if (utilities.error) utilityNote = 'Meter data unavailable';
-  else if (utilityView) {
-    if (utilityCost == null) utilityNote = 'No costs recorded';
-    else if (!utilityCostsComplete(utilityView)) utilityNote = 'Partial meter costs';
-    else utilityNote = 'Metered use · excludes fixed charges';
-    if (utilityCost != null && dataEnd != null && dataEnd < end) utilityNote += ` · data to ${shortDate(dataEnd - 1)}`;
-  }
-
-  const readingBasis =
-    tail && dataEnd != null
-      ? `Readings to ${shortDate(dataEnd - 1)} · ${tail.days} ${tail.days === 1 ? 'day' : 'days'} of estimated usage`
-      : null;
+  const readingCutoff = dataEnd != null && dataEnd < end ? `Readings to ${shortDate(dataEnd - 1)}.` : null;
+  const estimatedUsage = tail
+    ? `${tail.days} ${tail.days === 1 ? 'day' : 'days'} of estimated usage, based on ${tail.sampleDays} measured days.`
+    : null;
   const tariffBasis =
     estimate === 'estimated'
-      ? 'Includes estimated tariffs'
+      ? 'Includes estimated tariffs.'
       : estimate === 'possible'
-        ? 'May include estimated tariffs'
+        ? 'May include estimated tariffs.'
         : estimate === 'unavailable'
-          ? 'Tariff status unavailable'
+          ? 'Tariff status unavailable.'
           : null;
-  if (tail) utilityNote = `Based on ${tail.sampleDays} measured days · excludes fixed charges`;
+  const detailNotes = [
+    readingCutoff,
+    estimatedUsage,
+    tariffBasis,
+    utilityView && utilityCost != null && !utilityCostsComplete(utilityView) ? 'Some cost records are missing.' : null,
+  ];
   const date = labelDate(start);
   const defaultLabel = labelFor(period, date, labelDate(today));
   const dateLabel = periodDateLabel(period, date);
@@ -152,7 +148,7 @@ export default function CostsTab({ nowMs, period, anchor, source, onPeriodChange
           name='Electricity'
           icon='mdi:flash-outline'
           cost={bill?.totalKr ?? null}
-          notes={[electricityNote]}
+          status={electricityStatus}
           selected={source === 'electricity'}
           onSelect={() => onSourceChange('electricity')}
         />
@@ -161,7 +157,7 @@ export default function CostsTab({ nowMs, period, anchor, source, onPeriodChange
           icon='mdi:water-boiler'
           cost={tail?.kr ?? utilityCost}
           approximate={!!tail || estimate === 'estimated' || estimate === 'possible'}
-          notes={[utilityNote, readingBasis, tariffBasis]}
+          status={utilityStatus}
           selected={source === 'utilities'}
           onSelect={() => onSourceChange('utilities')}
         />
@@ -170,7 +166,15 @@ export default function CostsTab({ nowMs, period, anchor, source, onPeriodChange
       {source === 'electricity' && <BillTab nowMs={nowMs} period={period} anchor={start} result={electricity} bill={bill} />}
 
       <section className='costs-details' aria-label='Water and heat details' hidden={source !== 'utilities'}>
-        <UtilitiesTab period={period} anchor={start} dataEndMs={dataEnd} result={utilities} />
+        <UtilitiesTab
+          period={period}
+          anchor={start}
+          dataEndMs={dataEnd}
+          todayMs={today}
+          rates={rates}
+          detailNotes={detailNotes}
+          result={utilities}
+        />
       </section>
     </div>
   );
