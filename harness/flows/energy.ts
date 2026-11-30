@@ -75,7 +75,7 @@ export const energyFlows: Flow[] = [
       await expect(chart).toHaveAttribute('aria-valuemax', '24');
       await expect(chart).toHaveAttribute('aria-valuetext', /Recorded/);
       await expect(energy.locator('.plan-price-curve .plan-now-line')).toHaveCount(0);
-      await expect(washer.locator('..')).toHaveText(washerPlan);
+      await expect(washer.locator('..')).toHaveText(washerPlan, { useInnerText: true });
 
       const box = await chart.boundingBox();
       if (!box) throw new Error('Price chart is not visible');
