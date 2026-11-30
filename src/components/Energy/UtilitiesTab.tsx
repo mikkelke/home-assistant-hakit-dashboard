@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Icon } from '@iconify/react';
-import { useHass } from '@hakit/core';
 import { HOME_TIME_ZONE } from '../../config/plan';
 import { UTILITY_METERS, type UtilityKind, type UtilityMeter } from '../../config/utilities';
 import type { EnergyBar, Period } from '../../energy';
@@ -10,9 +9,9 @@ import {
   changePct,
   utilityCostsComplete,
   utilityKr,
-  utilityPrice,
   utilityTotal,
   yearEarlier,
+  type UtilityRate,
   type UtilityUsage,
 } from '../../energy/utilities';
 import type { UseUtilitiesViewResult } from '../../energy/useUtilitiesView';
@@ -23,6 +22,9 @@ interface UtilitiesTabProps {
   period: Period;
   anchor: number;
   dataEndMs: number | null;
+  todayMs: number;
+  rates: readonly (UtilityRate | null)[];
+  detailNotes: readonly (string | null)[];
   result: UseUtilitiesViewResult;
 }
 
@@ -107,30 +109,53 @@ function MeterTile({ meter, usage, before, unit, selected, onSelect }: MeterTile
   );
 }
 
-/** A meter's unit price now; ista's estimates are marked until a statement settles them. */
-function PriceStat({ meter }: { meter: UtilityMeter }) {
-  const entity = useHass(s => s.entities[meter.priceEntityId]);
-  const price = utilityPrice(entity?.state, entity?.attributes?.source);
+function PriceStat({
+  meter,
+  rate,
+  approximate,
+  lastKnown,
+}: {
+  meter: UtilityMeter;
+  rate: UtilityRate | null;
+  approximate: boolean;
+  lastKnown: boolean;
+}) {
   return (
     <div className={`ev-stat ev-meter meter--${meter.kind}`}>
       <small>{meter.name}</small>
-      <b>{price ? krValue(price.kr, meter.unit === 'kWh' ? 3 : 2) : '—'}</b>
-      <span>
-        kr/{meter.unit}
-        {price?.estimate && ' est.'}
-      </span>
+      <b>{rate ? `${approximate ? '≈ ' : ''}${krValue(rate.kr, meter.unit === 'kWh' ? 3 : 2)}` : '—'}</b>
+      <span>kr/{meter.unit}</span>
+      {lastKnown && <span>Last known</span>}
     </div>
   );
 }
 
 /** Water and district heat for the same dates as electricity, with a shorter span when readings lag. */
-export default function UtilitiesTab({ period, anchor, dataEndMs, result: { data, refreshing, error, reload } }: UtilitiesTabProps) {
+export default function UtilitiesTab({
+  period,
+  anchor,
+  dataEndMs,
+  todayMs,
+  rates,
+  detailNotes,
+  result: { data, refreshing, error, reload },
+}: UtilitiesTabProps) {
   const [kind, setKind] = useState<UtilityKind>('cold_water');
   const [unit, setUnit] = useState<Unit>('amount');
   const [selection, setSelection] = useState<{ key: string; ms: number } | null>(null);
   const [showNote, setShowNote] = useState(false);
 
-  const anyEstimate = useHass(s => UTILITY_METERS.some(meter => s.entities[meter.priceEntityId]?.attributes?.source === 'estimate'));
+  const rateStatus = rates.map(rate => {
+    const end = rate?.tariff?.endMs;
+    const pastStatement = rate?.tariff?.source === 'settled' && end != null && end <= todayMs;
+    return {
+      approximate: rate?.tariff?.source === 'estimate' || pastStatement,
+      lastKnown: !!rate?.recorded || pastStatement,
+    };
+  });
+  const anyLastKnown = rateStatus.some(status => status.lastKnown);
+  const allLastKnown = anyLastKnown && !rates.some((rate, index) => rate && !rateStatus[index].lastKnown);
+  const anyEstimate = rateStatus.some(status => status.approximate);
   const view = data?.view ?? null;
   const hasReadings = view?.meters.some(meter => meter.bars.length > 0) ?? false;
   const pending = dataEndMs != null && dataEndMs <= anchor;
@@ -256,7 +281,7 @@ export default function UtilitiesTab({ period, anchor, dataEndMs, result: { data
       )}
 
       <div className='plan-row-head'>
-        <span>Current unit prices</span>
+        <span>{allLastKnown ? 'Last known unit prices' : anyLastKnown ? 'Unit prices' : 'Current unit prices'}</span>
         <button
           type='button'
           className={`plan-chip plan-chip--tiny plan-chip--ghost plan-chip--button ${showNote ? 'plan-chip--on' : ''}`}
@@ -265,19 +290,25 @@ export default function UtilitiesTab({ period, anchor, dataEndMs, result: { data
           onClick={() => setShowNote(value => !value)}
         >
           <Icon icon='mdi:information-outline' aria-hidden='true' />
-          {anyEstimate && 'est.'}
         </button>
       </div>
       {showNote && (
         <p className='plan-note'>
-          {anyEstimate && "est. is ista's estimate until the year's statement settles the price. "}
-          {'Metered use only. Fixed water and heat charges are excluded.'}
+          {detailNotes.filter(Boolean).join(' ')}
+          {' Fixed water and heat charges are excluded.'}
+          {anyEstimate && ' ≈ marks an estimate.'}
           {period === 'year' && ' This view uses January–December. ista statements run December–November.'}
         </p>
       )}
       <div className='ev-grid3'>
-        {UTILITY_METERS.map(candidate => (
-          <PriceStat key={candidate.kind} meter={candidate} />
+        {UTILITY_METERS.map((candidate, index) => (
+          <PriceStat
+            key={candidate.kind}
+            meter={candidate}
+            rate={rates[index]}
+            approximate={rateStatus[index].approximate}
+            lastKnown={!allLastKnown && rateStatus[index].lastKnown}
+          />
         ))}
       </div>
     </>

@@ -51,19 +51,6 @@ export function periodDataEndMs(startMs: number, endMs: number, dataEndMs: numbe
   return dataEndMs == null ? endMs : Math.min(endMs, Math.max(startMs, dataEndMs));
 }
 
-export interface UtilityPrice {
-  /** kr per unit. */
-  kr: number;
-  /** ista's estimate for the open period rather than a settled statement price. */
-  estimate: boolean;
-}
-
-/** A price sensor's state and `source` attribute; null unless the state is a number. */
-export function utilityPrice(state: unknown, source: unknown): UtilityPrice | null {
-  const kr = typeof state === 'string' && state.trim() !== '' ? Number(state) : NaN;
-  return Number.isFinite(kr) ? { kr, estimate: source === 'estimate' } : null;
-}
-
 export interface UtilityStatIds {
   amount: string;
   cost: string | null;
@@ -246,6 +233,19 @@ export function utilityTariff(attributes: Record<string, unknown> | undefined): 
     startMs: utilityDateMs(attributes?.period_start),
     endMs: endDay == null ? null : nextHomeDayStartMs(endDay),
   };
+}
+
+export interface UtilityRate {
+  /** kr per unit. */
+  kr: number;
+  /** The provenance attached to this exact reading. */
+  tariff: UtilityTariff | null;
+  recorded: boolean;
+}
+
+export function utilityRate(state: unknown, attributes: Record<string, unknown> | undefined, recorded: boolean): UtilityRate | null {
+  const kr = typeof state === 'string' && state.trim() !== '' ? Number(state) : NaN;
+  return Number.isFinite(kr) ? { kr, tariff: utilityTariff(attributes), recorded } : null;
 }
 
 /** Form the status from tariff records, independently of any estimated usage days.
