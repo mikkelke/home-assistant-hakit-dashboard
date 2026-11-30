@@ -79,8 +79,8 @@ const COOK_OVER_KITCHEN_KEY = 'cookOverKitchen';
 /** History state of a #coffee entry pushed over the Kitchen, which the stage's back button returns to. */
 const COFFEE_OVER_KITCHEN_KEY = 'coffeeOverKitchen';
 
-/** What opened the coffee stage: the Kitchen's Coffee card, the Kitchen tile, the Home ticker, or a brew on the machine. */
-type CoffeeStageVia = 'card' | 'tile' | 'ticker' | 'takeover' | 'now';
+/** What opened the coffee stage: a Coffee card, the Home ticker, Now, or a brew on the machine. */
+type CoffeeStageVia = 'card' | 'ticker' | 'takeover' | 'now';
 
 // The #now timeline is warmed on idle like room detail, and fetched at once when the app opens on a
 // #now link (a tapped push), so the timeline is the first thing that renders.
@@ -864,13 +864,8 @@ export function Dashboard() {
       return;
     }
 
-    // The tablet on the wine fridge goes from the Kitchen tile to the stage, not to the room panel.
-    if (isCoffeeTablet && area.area_id === COFFEE_AREA_ID) {
-      openCoffeeStage(false, 'tile');
-    } else {
-      setSelectedRoom(area);
-      pushRoomHistory(area.area_id);
-    }
+    setSelectedRoom(area);
+    pushRoomHistory(area.area_id);
     trackUiTap('home.room', area.area_id);
   };
 

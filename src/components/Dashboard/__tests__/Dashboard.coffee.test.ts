@@ -217,16 +217,16 @@ describe('the Kitchen tile on Home', () => {
     await settle();
   };
 
-  it('opens the stage as one entry on the wine-fridge tablet, not the room panel', async () => {
+  it('opens the Kitchen room panel on the wine-fridge tablet', async () => {
     viewer.name = 'Rooftop';
     await mount();
     const push = vi.spyOn(window.history, 'pushState');
     await tap(KITCHEN);
-    expect(has('#coffee-stage')).toBe(true);
-    expect(has('#room-detail')).toBe(false);
-    expect(window.location.hash).toBe('#coffee');
+    expect(has('#coffee-stage')).toBe(false);
+    expect(document.querySelector('#room-detail')?.getAttribute('data-area')).toBe('kitchen');
+    expect(window.location.hash).toBe('#room=kitchen');
     expect(push).toHaveBeenCalledTimes(1);
-    expect(taps).toHaveBeenCalledWith('coffee.stage', 'tile');
+    expect(taps).not.toHaveBeenCalledWith('coffee.stage', expect.anything());
     expect(taps).toHaveBeenCalledWith('home.room', 'kitchen');
   });
 
@@ -250,10 +250,15 @@ describe('the Kitchen tile on Home', () => {
     expect(taps).toHaveBeenCalledWith('home.room', 'kitchen');
   });
 
-  it('lets the stage go back to the Kitchen panel without bouncing into the stage again', async () => {
+  it('opens Coffee explicitly from Kitchen and returns to the room panel', async () => {
     viewer.name = 'Rooftop';
     await mount();
     await tap(KITCHEN);
+    act(() => (document.querySelector('#open-coffee') as HTMLElement).click());
+    await settle();
+    expect(has('#coffee-stage')).toBe(true);
+    expect(window.location.hash).toBe('#coffee');
+    expect(taps).toHaveBeenCalledWith('coffee.stage', 'card');
     const push = vi.spyOn(window.history, 'pushState');
     act(() => stage.props?.onClose());
     await settle();
