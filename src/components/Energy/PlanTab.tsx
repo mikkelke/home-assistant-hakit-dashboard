@@ -11,24 +11,15 @@ import { RunLaterCard } from './RunLaterCard';
 import { WeekAhead } from './WeekAhead';
 import './PlanTab.css';
 
-interface PlanTabProps {
-  requestedAppliance?: PlanApplianceKey | null;
-  onConsumeApplianceRequest?: () => void;
-}
-
 /** Start advice per appliance, today's and tomorrow's prices, and the week ahead. */
-export function PlanTab({ requestedAppliance, onConsumeApplianceRequest }: PlanTabProps) {
+export function PlanTab() {
   const { nowMs, timeline, cheapest, tomorrowValid, peakHours, profilesError, appliances, setWithDryer } = useAppliancePlans();
   const banded = useMemo(() => assignPriceBands(timeline), [timeline]);
   const [openKey, setOpenKey] = useState<PlanApplianceKey | null>(null);
   const [showBandInfo, setShowBandInfo] = useState(false);
 
   const savings = appliances.flatMap(a => (a.run.status === 'idle' && a.plan?.savingKr != null ? [a.plan.savingKr] : []));
-  const open = appliances.find(a => a.config.key === (openKey ?? requestedAppliance)) ?? null;
-  const closeAppliance = () => {
-    setOpenKey(null);
-    onConsumeApplianceRequest?.();
-  };
+  const open = appliances.find(a => a.config.key === openKey) ?? null;
 
   if (timeline.length === 0) {
     return (
@@ -107,7 +98,7 @@ export function PlanTab({ requestedAppliance, onConsumeApplianceRequest }: PlanT
           timeline={timeline}
           nowMs={nowMs}
           onToggleDryer={() => setWithDryer(!open.withDryer)}
-          onClose={closeAppliance}
+          onClose={() => setOpenKey(null)}
         />
       )}
     </div>

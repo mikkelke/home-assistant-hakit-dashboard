@@ -130,20 +130,7 @@
   }
 }
 
-/* Suggest + active now */
-.ev-suggest {
-  border-color: rgba(52, 211, 153, 0.3);
-}
-
-.ev-suggest .plan-aname {
-  white-space: normal;
-}
-
-.plan-atile.ev-leaf {
-  background: rgba(52, 211, 153, 0.14);
-  color: var(--band-cheap);
-}
-
+/* Active now */
 .ev-grid2,
 .ev-grid3 {
   display: grid;
