@@ -1187,7 +1187,7 @@ export function Dashboard() {
 
   return (
     <div
-      className={`dashboard ${selectedRoom ? 'has-detail' : ''} ${selectedRoom && isMobile ? 'detail-overlay' : ''} ${nowRoute ? 'is-covered' : ''}`}
+      className={`dashboard ${isCoffeeTablet ? 'dashboard-kitchen-tablet' : ''} ${selectedRoom ? 'has-detail' : ''} ${selectedRoom && isMobile ? 'detail-overlay' : ''} ${nowRoute ? 'is-covered' : ''}`}
     >
       <MotionConditions scope={motionScope} />
       <Menu
