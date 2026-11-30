@@ -66,7 +66,7 @@ export const energyFlows: Flow[] = [
     name: 'energy costs shared period',
     open: { hash: '#energy=bill' },
     ready: ENERGY,
-    run: async ({ page }) => {
+    run: async ({ page, session }) => {
       const energy = page.locator('.energy-page');
       const electricity = energy.getByRole('button', { name: /^Electricity/ });
       const water = energy.getByRole('button', { name: /^Water & heat/ });
@@ -83,11 +83,14 @@ export const energyFlows: Flow[] = [
       await period('Week')(page);
       await energy.getByRole('button', { name: 'Previous period' }).click();
       await expect(water).toContainText('Readings to 17.10');
-      await expect(water).toContainText('1 estimated day');
+      await expect(water).toContainText('1 day of estimated usage');
+      session.ha.setState('sensor.ista_heat_price', 'unavailable', { friendly_name: 'ista heat price' });
+      await expect(water).toContainText('Includes estimated tariffs');
       await expect(energy.getByRole('button', { name: 'Week', exact: true })).toHaveAttribute('aria-pressed', 'true');
       const week = await energy.locator('.period-picker-label').innerText();
       await energy.getByRole('tab', { name: 'Live' }).click();
       await energy.getByRole('tab', { name: 'Costs' }).click();
+      await expect(water).toContainText('Includes estimated tariffs');
       await expect(water).toHaveAttribute('aria-pressed', 'true');
       await expect(energy.locator('.period-picker-label')).toHaveText(week);
 

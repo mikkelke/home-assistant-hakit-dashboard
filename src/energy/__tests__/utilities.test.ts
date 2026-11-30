@@ -9,6 +9,7 @@ import {
   utilityDailyBasis,
   utilityDataEndMs,
   utilityEstimateBasis,
+  utilityTariff,
   utilityKr,
   utilityPrice,
   utilityStatIds,
@@ -204,9 +205,16 @@ describe('shared cost periods', () => {
     const end = home(2026, 11, 1);
     const cutoff = home(2026, 10, 3);
     const view = assembleUtilityView('month', start, end, cutoff, IDS, [response(dayRows(2026, 10, 1, [1, 1]))]);
-    expect(utilityEstimateBasis(view, ['', '', '2026-10-01'])).toBe('estimated');
-    expect(utilityEstimateBasis(view, ['', '', '2026-10-03'])).toBeNull();
-    expect(utilityEstimateBasis(view, ['', '', 'unknown'])).toBe('possible');
+    const settled = utilityTariff({ source: 'settled', period_end: '2026-10-02' });
+    expect(utilityEstimateBasis(view, [settled, settled, utilityTariff({ source: 'estimate', period_start: '2026-10-01' })])).toBe(
+      'estimated'
+    );
+    expect(utilityEstimateBasis(view, [settled, settled, utilityTariff({ source: 'estimate', period_start: '2026-10-03' })])).toBeNull();
+    expect(utilityEstimateBasis(view, [settled, settled, utilityTariff({ source: 'estimate' })])).toBe('possible');
+    expect(utilityEstimateBasis(view, [settled, settled, null])).toBe('unavailable');
+    expect(utilityEstimateBasis(view, [settled, settled, utilityTariff({ source: 'settled', period_end: '2026-09-30' })])).toBe(
+      'estimated'
+    );
   });
 });
 
