@@ -6,12 +6,14 @@ import {
   periodDataEndMs,
   UTILITY_CALENDAR,
   utilityCostsComplete,
+  utilityDailyBasis,
   utilityDataEndMs,
   utilityEstimateBasis,
   utilityKr,
   utilityPrice,
   utilityStatIds,
   utilityStatsWindows,
+  utilityTailEstimate,
   utilityTotal,
   yearEarlier,
 } from '../utilities';
@@ -227,5 +229,32 @@ describe('comparison basis', () => {
     expect(changePct(4, null)).toBeNull();
     expect(changePct(4, 0)).toBeNull();
     expect(changePct(4.4, 4)).toBe(10);
+  });
+});
+
+describe('recent utility estimate', () => {
+  const start = home(2026, 10, 1);
+  const cut = home(2026, 10, 16);
+  const end = home(2026, 11, 1);
+  const rows = response(dayRows(2026, 10, 1, Array(15).fill(1)));
+  const measured = assembleUtilityView('month', start, end, cut, IDS, [rows]);
+  const basis = utilityDailyBasis(measured);
+
+  it('adds the recent daily average only for the missing tail through today', () => {
+    expect(basis?.dataEndMs).toBe(cut);
+    expect(basis?.days).toHaveLength(14);
+    expect(utilityTailEstimate(measured, basis, cut, home(2026, 10, 20))).toEqual({
+      kr: 600,
+      days: 5,
+      sampleDays: 14,
+    });
+    const today = assembleUtilityView('day', home(2026, 10, 20), home(2026, 10, 21), home(2026, 10, 20), IDS, []);
+    expect(utilityTailEstimate(today, basis, cut, home(2026, 10, 20))?.kr).toBe(30);
+  });
+
+  it('does not present a full estimate over holes or long gaps in the records', () => {
+    const partial = assembleUtilityView('month', start, end, cut, IDS, [response(dayRows(2026, 10, 2, Array(14).fill(1)))]);
+    expect(utilityTailEstimate(partial, basis, cut, home(2026, 10, 20))).toBeNull();
+    expect(utilityTailEstimate(measured, basis, cut, home(2026, 11, 8))).toBeNull();
   });
 });
