@@ -14,6 +14,9 @@ export interface ScrubHandlers {
 interface UseChartScrubOptions {
   slots: number;
   onScrub: (slot: number, phase: ScrubPhase) => void;
+  /** Use the full SVG width for charts whose plot has no horizontal padding. */
+  fullWidth?: boolean;
+  vibrateOnStep?: boolean;
 }
 
 /** Horizontal movement beyond this engages scrubbing (finger); mouse engages sooner. */
@@ -33,9 +36,8 @@ interface ScrubState {
 /** Apple-Health-style scrubbing over a slotted SVG chart: tap selects, a horizontal drag engages
  * a live scrub that follows the finger, and a vertical drag is left to the browser so the page
  * still scrolls (pair with `touch-action: pan-y` on the SVG). Handlers are shareable across
- * several SVGs as long as they use the shared chartGeometry x-layout — the slot is derived from
- * `event.currentTarget`'s own bounding rect. */
-export function useChartScrub({ slots, onScrub }: UseChartScrubOptions): ScrubHandlers {
+ * several SVGs. The slot is derived from the pointer position in the SVG's own bounding rect. */
+export function useChartScrub({ slots, onScrub, fullWidth = false, vibrateOnStep = true }: UseChartScrubOptions): ScrubHandlers {
   const stateRef = useRef<ScrubState>({
     pointerId: null,
     originX: 0,
@@ -49,8 +51,9 @@ export function useChartScrub({ slots, onScrub }: UseChartScrubOptions): ScrubHa
   return useMemo(() => {
     const slotFromEvent = (event: ReactPointerEvent<SVGSVGElement>): number => {
       const rect = event.currentTarget.getBoundingClientRect();
-      const viewX = ((event.clientX - rect.left) / Math.max(1, rect.width)) * CHART_VIEW_WIDTH;
-      const slot = Math.floor(((viewX - CHART_PAD_LEFT) / CHART_PLOT_WIDTH) * Math.max(1, slots));
+      const fraction = (event.clientX - rect.left) / Math.max(1, rect.width);
+      const plotFraction = fullWidth ? fraction : (fraction * CHART_VIEW_WIDTH - CHART_PAD_LEFT) / CHART_PLOT_WIDTH;
+      const slot = Math.floor(plotFraction * Math.max(1, slots));
       return Math.max(0, Math.min(slots - 1, slot));
     };
 
@@ -88,7 +91,7 @@ export function useChartScrub({ slots, onScrub }: UseChartScrubOptions): ScrubHa
       const slot = slotFromEvent(event);
       if (slot !== s.lastSlot) {
         s.lastSlot = slot;
-        if (s.isTouch && typeof navigator.vibrate === 'function') navigator.vibrate(3);
+        if (vibrateOnStep && s.isTouch && typeof navigator.vibrate === 'function') navigator.vibrate(3);
       }
       onScrub(slot, 'move');
     };
@@ -113,5 +116,5 @@ export function useChartScrub({ slots, onScrub }: UseChartScrubOptions): ScrubHa
     };
 
     return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel };
-  }, [slots, onScrub]);
+  }, [slots, onScrub, fullWidth, vibrateOnStep]);
 }
