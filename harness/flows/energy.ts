@@ -82,8 +82,8 @@ export const energyFlows: Flow[] = [
 
       await period('Week')(page);
       await energy.getByRole('button', { name: 'Previous period' }).click();
-      await expect(water).toContainText('data to 17.10');
-      await expect(water).toContainText('estimated tariffs');
+      await expect(water).toContainText('Readings to 17.10');
+      await expect(water).toContainText('1 estimated day');
       await expect(energy.getByRole('button', { name: 'Week', exact: true })).toHaveAttribute('aria-pressed', 'true');
       const week = await energy.locator('.period-picker-label').innerText();
       await energy.getByRole('tab', { name: 'Live' }).click();
