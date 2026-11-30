@@ -3,55 +3,59 @@ declare const __APP_BUILD_VERSION__: string;
 const VERSION_POLL_INTERVAL_MS = 60_000;
 const VERSION_REQUEST_TIMEOUT_MS = 8_000;
 
-// One reload attempt per published version per window. If the page that loads afterwards still reports a different build
-// (a deploy still being copied, a cache serving old files, or a build whose two version stamps disagree) an unguarded check
-// would reload again immediately, forever. The window is bounded so a later poll can still retry once the files have settled.
+// Guard the requested replacement URL. Lovelace can recreate its iframe from the original URL,
+// whose cached index still needs an update even though a previous instance already reloaded.
 const RELOAD_GUARD_KEY = 'ha-dashboard:update-reload';
 const RELOAD_RETRY_AFTER_MS = 5 * 60_000;
+const UPDATE_RELOAD_LOAD_MS = 2 * 60_000;
+
+interface ReloadAttempt {
+  version: string;
+  at: number;
+}
+
+function currentReloadAttempt(): ReloadAttempt | null {
+  try {
+    const saved = JSON.parse(window.sessionStorage.getItem(RELOAD_GUARD_KEY) ?? 'null') as Partial<ReloadAttempt> | null;
+    if (typeof saved?.version !== 'string' || typeof saved.at !== 'number') return null;
+    const nonce = new URL(window.location.href).searchParams.get('_v');
+    // This also recognizes an attempt recorded by the previous build: it used the same timestamp
+    // for the navigation and the storage stamp, except at a millisecond boundary.
+    return nonce === String(saved.at) ? { version: saved.version, at: saved.at } : null;
+  } catch {
+    return null;
+  }
+}
 
 function reloadedRecentlyFor(version: string): boolean {
-  try {
-    const saved = JSON.parse(window.sessionStorage.getItem(RELOAD_GUARD_KEY) ?? 'null') as { version?: string; at?: number } | null;
-    if (saved?.version !== version || typeof saved.at !== 'number') return false;
-    const elapsed = Date.now() - saved.at;
-    // A negative elapsed time means the clock moved backwards since the attempt; that must not block updates until it catches up.
-    return elapsed >= 0 && elapsed < RELOAD_RETRY_AFTER_MS;
-  } catch {
-    return false;
-  }
+  const attempt = currentReloadAttempt();
+  if (attempt?.version !== version) return false;
+  const elapsed = Date.now() - attempt.at;
+  return elapsed >= 0 && elapsed < RELOAD_RETRY_AFTER_MS;
 }
-
-function rememberReloadFor(version: string) {
-  try {
-    window.sessionStorage.setItem(RELOAD_GUARD_KEY, JSON.stringify({ version, at: Date.now() }));
-  } catch {
-    // Storage unavailable: no guard, as before.
-  }
-}
-
-/** How long after an update's reload its page still counts as the reload, not someone opening the dashboard. */
-const UPDATE_RELOAD_LOAD_MS = 2 * 60_000;
 
 /** True for the page an update's reload has just brought up. */
 export function loadedByUpdate(): boolean {
+  const attempt = currentReloadAttempt();
+  if (!attempt) return false;
+  const elapsed = Date.now() - attempt.at;
+  return elapsed >= 0 && elapsed < UPDATE_RELOAD_LOAD_MS;
+}
+
+function reloadFor(version: string): void {
+  const at = Date.now();
+  const url = new URL(window.location.href);
+  url.searchParams.set('_v', String(at));
   try {
-    const saved = JSON.parse(window.sessionStorage.getItem(RELOAD_GUARD_KEY) ?? 'null') as { at?: number } | null;
-    if (typeof saved?.at !== 'number') return false;
-    const elapsed = Date.now() - saved.at;
-    return elapsed >= 0 && elapsed < UPDATE_RELOAD_LOAD_MS;
+    window.sessionStorage.setItem(RELOAD_GUARD_KEY, JSON.stringify({ version, at }));
   } catch {
-    return false;
+    // The update can still succeed without session storage.
   }
+  window.location.replace(url.toString());
 }
 
 function getVersionUrl() {
   return new URL('version.json', window.location.href).toString();
-}
-
-function getReloadUrl() {
-  const url = new URL(window.location.href);
-  url.searchParams.set('_v', Date.now().toString());
-  return url.toString();
 }
 
 async function fetchVersion(signal: AbortSignal): Promise<string | null> {
@@ -82,8 +86,7 @@ async function checkForUpdate() {
   try {
     const latestVersion = await fetchVersion(controller.signal);
     if (latestVersion && latestVersion !== __APP_BUILD_VERSION__ && !reloadedRecentlyFor(latestVersion)) {
-      rememberReloadFor(latestVersion);
-      window.location.replace(getReloadUrl());
+      reloadFor(latestVersion);
     }
   } finally {
     window.clearTimeout(timeoutId);
@@ -96,15 +99,19 @@ export function handleStaleChunk(event: Event) {
   const guard = `stale-chunk:${__APP_BUILD_VERSION__}`;
   if (reloadedRecentlyFor(guard)) return;
   event.preventDefault();
-  rememberReloadFor(guard);
-  window.location.replace(getReloadUrl());
+  reloadFor(guard);
 }
 
 export function startUpdateCheck() {
   if (typeof window === 'undefined' || import.meta.env.DEV) return;
 
+  let checking = false;
   const run = () => {
-    void checkForUpdate();
+    if (checking) return;
+    checking = true;
+    void checkForUpdate().finally(() => {
+      checking = false;
+    });
   };
 
   window.addEventListener('vite:preloadError', handleStaleChunk);
