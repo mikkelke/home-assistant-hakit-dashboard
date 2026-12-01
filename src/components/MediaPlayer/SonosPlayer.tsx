@@ -614,7 +614,7 @@ export function SonosPlayer({
       const shownIn = inFlight ? pend : sp.isMember;
       if (!shownIn || !sp.available) return;
       const sent = sentVolumes[sp.id];
-      const next = Math.max(0, Math.min(100, runningVolume(sent, sp.volume) + direction * 3));
+      const next = Math.max(0, Math.min(100, runningVolume(sent, sp.volume) + direction * 2));
       updates[sp.id] = sendVolume(sent, sp.volume, next);
       writeVolume(sp.id, sp.isMuted, next);
     });
