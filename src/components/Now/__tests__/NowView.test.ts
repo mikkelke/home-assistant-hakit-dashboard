@@ -339,6 +339,16 @@ describe('a maintenance row with a sheet', () => {
     expect(sheetText()).toContain('Done');
   });
 
+  it('keeps an open Rober2 sheet when the maintenance task leaves the timeline', async () => {
+    const rober = { ...PLAIN_APPLIANCE, id: 'maint:rober2:sensor', steps: ['Wipe the sensors.'] };
+    await openAs(true, rober);
+    await act(async () => row(rober.id)?.click());
+    expect(document.querySelector('.rober2-maint-sheet')).not.toBeNull();
+    await act(async () => store.setState({ entities: upcoming() }));
+    expect(row(rober.id)).toBeNull();
+    expect(document.querySelector('.rober2-maint-sheet')).not.toBeNull();
+  });
+
   it('leaves a maintenance row without a sheet untappable, with nothing that looks tappable', async () => {
     await openAs(true, TAPPED, BATTERY_LATER);
     const card = document.querySelector(`[data-row-id="${BATTERY_LATER.id}"] .now-card`);

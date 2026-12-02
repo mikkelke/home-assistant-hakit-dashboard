@@ -222,3 +222,97 @@
   font-size: var(--fs-label);
   color: #fb7185;
 }
+
+.rober2-maint-body {
+  display: grid;
+  gap: 16px;
+}
+
+.rober2-maint-task {
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--fs-body);
+  line-height: 1.4;
+}
+
+.rober2-maint-instructions {
+  border-block: 1px solid var(--line);
+}
+
+.rober2-maint-disclosure {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-2);
+  text-align: left;
+  font: inherit;
+  font-size: var(--fs-body);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.rober2-maint-disclosure svg {
+  flex-shrink: 0;
+  font-size: 20px;
+}
+
+.rober2-maint-guide[hidden] {
+  display: none;
+}
+
+.rober2-maint-guide {
+  padding-bottom: 12px;
+}
+
+.rober2-maint-action {
+  display: flex;
+  flex-direction: column;
+}
+
+.rober2-maint-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-label);
+  line-height: 1.4;
+}
+
+.rober2-maint-message svg {
+  flex-shrink: 0;
+  font-size: 20px;
+}
+
+.rober2-maint-message.is-verified {
+  color: #34d399;
+}
+
+.rober2-maint-action > .rober2-maint-message {
+  margin-bottom: 8px;
+}
+
+.rober2-maint-action > .maint-error {
+  margin-top: 8px;
+  line-height: 1.4;
+}
+
+@media (max-width: 600px) {
+  .appliance-modal-overlay.rober2-maint-sheet {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .rober2-maint-sheet .appliance-sheet {
+    max-width: none;
+    max-height: 85dvh;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+  }
+}

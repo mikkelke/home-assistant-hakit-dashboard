@@ -80,8 +80,8 @@ async function open(row: HouseUpcomingRow, isAdmin = true) {
   });
 }
 
-const text = () => document.body.querySelector('.maint-body')?.textContent ?? '';
-const buttons = () => [...document.body.querySelectorAll<HTMLButtonElement>('.maint-body button')];
+const text = () => document.body.querySelector('.maint-body, .rober2-maint-body')?.textContent ?? '';
+const buttons = () => [...document.body.querySelectorAll<HTMLButtonElement>('.maint-body button, .rober2-maint-body button')];
 const button = (label: string) => buttons().find(b => b.textContent?.includes(label));
 async function press(label: string) {
   const target = button(label);
@@ -267,49 +267,112 @@ describe('a row with a guide but no Done button', () => {
 });
 
 describe('Rober2 maintenance', () => {
+  const sensor = 'sensor.rober2_sensor_time_left';
+  const sensorButton = 'button.rober2_reset_sensor_consumable';
+  const sensorLabel = 'Mark sensors cleaned';
   const resetButtons = [
-    ['sensor', 'button.rober2_reset_sensor_consumable', 'Cleaned'],
-    ['filter', 'button.rober2_reset_air_filter_consumable', 'Done'],
-    ['main_brush', 'button.rober2_reset_main_brush_consumable', 'Done'],
-    ['side_brush', 'button.rober2_reset_side_brush_consumable', 'Done'],
-  ];
-  const row = (part: string) => parse({ ...without('done', 'info'), id: `maint:rober2:${part}`, title: `Rober2 ${part}` });
+    ['sensor', sensorButton, sensor, sensorLabel, 108000],
+    ['filter', 'button.rober2_reset_air_filter_consumable', 'sensor.rober2_filter_time_left', 'Mark filter replaced', 540000],
+    ['main_brush', 'button.rober2_reset_main_brush_consumable', 'sensor.rober2_main_brush_time_left', 'Mark main brush replaced', 1080000],
+    ['side_brush', 'button.rober2_reset_side_brush_consumable', 'sensor.rober2_side_brush_time_left', 'Mark side brush replaced', 720000],
+  ] as const;
+  const row = (part: string, estimated = false) =>
+    parse({
+      ...without('done', 'info', ...(estimated ? [] : ['at'])),
+      id: `maint:rober2:${part}`,
+      title: `Rober2 ${part}`,
+      detail: 'clean',
+    });
 
-  it.each(resetButtons)('confirms and resets the %s counter through Home Assistant', async (part, entity, label) => {
-    store.setState({ entities: { [entity]: { state: 'unknown' } } });
+  const publishCounter = (state: string, entity = sensor, resetButton = sensorButton, buttonState = 'unknown') =>
+    act(async () => store.setState({ entities: { [resetButton]: { state: buttonState }, [entity]: { state } } }));
+
+  it('uses a formatted estimate and an expandable maintenance guide', async () => {
+    await open(row('sensor', true));
+    expect(text()).toContain('Cleaning is expected around 27 December 2026.');
+    const instructions = button('Cleaning instructions');
+    const guide = document.getElementById(instructions?.getAttribute('aria-controls') ?? '');
+    expect(guide?.hidden).toBe(true);
+    await press('Cleaning instructions');
+    expect(guide?.hidden).toBe(false);
+    expect(instructions?.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it.each(resetButtons)('confirms and verifies the %s counter through Home Assistant', async (part, entity, source, label, full) => {
+    await publishCounter('-600', source, entity);
     await open(row(part));
+    expect(text()).toContain(part === 'sensor' ? 'Cleaning is due.' : 'Replacement is due.');
+    expect(button(part === 'sensor' ? 'Cleaning instructions' : 'Replacement instructions')).toBeDefined();
     await press(label);
-    expect(text()).toContain('Permanently reset this maintenance counter on Rober2?');
+    expect(text()).toContain('This starts the maintenance counter over on Rober2.');
+    expect(document.activeElement).toBe(button('Cancel'));
     await press('Cancel');
     expect(sent()).toEqual([]);
+    expect(document.activeElement).toBe(button(label));
     await press(label);
-    await press('Yes, reset counter');
+    await press('Reset counter');
     expect(sent()).toEqual([{ type: 'call_service', domain: 'button', service: 'press', target: { entity_id: entity } }]);
-    expect(document.body.querySelector('[role="status"]')?.textContent).toContain('Counter reset requested');
+    expect(text()).toContain('Waiting for the counter to update');
+    expect(document.activeElement).toBe(document.querySelector('.rober2-maint-feedback'));
+    await publishCounter(String(full + 1), source, entity);
+    expect(text()).toContain('Waiting for the counter to update');
+    await publishCounter(String(full - 20), source, entity);
+    expect(text()).toContain('counter reset.');
     expect(button(label)).toBeUndefined();
     expect(button('Undo')).toBeUndefined();
   });
 
   it('only offers a reset to admins', async () => {
     await open(row('sensor'), false);
-    expect(button('Cleaned')).toBeUndefined();
+    expect(button(sensorLabel)).toBeUndefined();
   });
 
-  it('shows a failure and allows a retry when the native reset fails', async () => {
-    const entity = 'button.rober2_reset_sensor_consumable';
-    store.setState({ entities: { [entity]: { state: 'unavailable' } } });
+  it('disables the action while unavailable and shows an error on a rejected reset', async () => {
+    await publishCounter('-600', sensor, sensorButton, 'unavailable');
     await open(row('sensor'));
-    await press('Cleaned');
-    await press('Yes, reset counter');
+    expect(button(sensorLabel)?.disabled).toBe(true);
+    expect(text()).toContain('Counter reset is unavailable.');
     expect(sent()).toEqual([]);
-    expect(document.body.querySelector('[role="alert"]')).not.toBeNull();
-    await act(async () => store.setState({ entities: { [entity]: { state: 'unknown' } } }));
+    await publishCounter('-600');
     send.mockRejectedValueOnce(new Error('offline'));
-    await press('Cleaned');
-    await press('Yes, reset counter');
+    await press(sensorLabel);
+    await press('Reset counter');
     expect(sent()).toHaveLength(1);
-    expect(document.body.querySelector('[role="alert"]')).not.toBeNull();
-    expect(button('Cleaned')).toBeDefined();
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toContain('Home Assistant could not reset the counter');
+    expect(button(sensorLabel)?.disabled).toBe(false);
+  });
+
+  it('reports an already full counter without sending a reset', async () => {
+    await publishCounter('108000');
+    await open(row('sensor'));
+    await press(sensorLabel);
+    await press('Reset counter');
+    expect(sent()).toEqual([]);
+    expect(text()).toContain('counter is already full');
+    expect(text()).not.toContain('Sensor counter reset.');
+  });
+
+  it('waits for a current near-full counter after acknowledgment and times out without offering another reset', async () => {
+    vi.useFakeTimers();
+    try {
+      let acknowledge: () => void = () => {};
+      send.mockImplementationOnce(() => new Promise(resolve => (acknowledge = () => resolve(null))));
+      await publishCounter('-600');
+      await open(row('sensor'));
+      await press(sensorLabel);
+      await press('Reset counter');
+      expect(text()).toContain('Sending the reset');
+      await publishCounter('108000');
+      await publishCounter('-600');
+      await act(async () => acknowledge());
+      expect(text()).toContain('Waiting for the counter to update');
+      await act(async () => vi.advanceTimersByTime(120_000));
+      expect(text()).toContain('counter did not update in time');
+      expect(button(sensorLabel)).toBeUndefined();
+      expect(sent()).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -176,6 +176,18 @@ describe('a chip of the To do section', () => {
     expect(sheetButtons()).toEqual(['Done']);
   });
 
+  it('keeps an open Rober2 sheet after the last task leaves the room', async () => {
+    publish({ ...PLUG, id: 'maint:rober2:sensor', title: 'Rober2 sensors', steps: ['Wipe the sensors.'] });
+    await openAs(MIKKEL, 'kitchen');
+    await tap(chip('Rober2 sensors'));
+    expect(dialog()?.getAttribute('aria-label')).toBe('Rober2 sensors');
+    publish();
+    expect(chips()).toEqual([]);
+    expect(dialog()?.getAttribute('aria-label')).toBe('Rober2 sensors');
+    await openAs(KRISTINE, 'kitchen');
+    expect(dialog()).toBeNull();
+  });
+
   it('gives an administrator the Done button of a row that has one, which fires the event for the row', async () => {
     publish(FIG);
     await openAs(MIKKEL);
