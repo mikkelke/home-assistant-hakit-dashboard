@@ -54,6 +54,13 @@ Run `npm run build && npm run deploy` to produce the production build.
    Or run `npm run deploy` on its own after you've already built. Deploy pushes the built files to your Home Assistant instance. SSH setup details are [here](https://shannonhochkins.github.io/ha-component-kit/?path=/docs/introduction-deploying--docs).
 3. The `VITE_FOLDER_NAME` is the folder that will be created on your Home Assistant instance; that is where the files are uploaded.
 
+For local Rober2 maintenance, enable these Roborock entities under **Settings → Devices & services → Entities** in Home Assistant. The integration disables them by default. The dashboard calls the corresponding button when an admin confirms the reset on a maintenance row.
+
+- `button.rober2_reset_sensor_consumable`
+- `button.rober2_reset_air_filter_consumable`
+- `button.rober2_reset_main_brush_consumable`
+- `button.rober2_reset_side_brush_consumable`
+
 ## Folder name & Vite
 The `VITE_FOLDER_NAME` is the folder that will be created on your home assistant instance, this is where the files will be uploaded to. If you change the `VITE_FOLDER_NAME` variable, it will also update the `vite.config.ts` value named `base` to the same value so that when deployed using the deployment script the pathname's are correct.
 
