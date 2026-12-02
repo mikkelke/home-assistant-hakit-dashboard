@@ -266,6 +266,53 @@ describe('a row with a guide but no Done button', () => {
   });
 });
 
+describe('Rober2 maintenance', () => {
+  const resetButtons = [
+    ['sensor', 'button.rober2_reset_sensor_consumable', 'Cleaned'],
+    ['filter', 'button.rober2_reset_air_filter_consumable', 'Done'],
+    ['main_brush', 'button.rober2_reset_main_brush_consumable', 'Done'],
+    ['side_brush', 'button.rober2_reset_side_brush_consumable', 'Done'],
+  ];
+  const row = (part: string) => parse({ ...without('done', 'info'), id: `maint:rober2:${part}`, title: `Rober2 ${part}` });
+
+  it.each(resetButtons)('confirms and resets the %s counter through Home Assistant', async (part, entity, label) => {
+    store.setState({ entities: { [entity]: { state: 'unknown' } } });
+    await open(row(part));
+    await press(label);
+    expect(text()).toContain('Permanently reset this maintenance counter on Rober2?');
+    await press('Cancel');
+    expect(sent()).toEqual([]);
+    await press(label);
+    await press('Yes, reset counter');
+    expect(sent()).toEqual([{ type: 'call_service', domain: 'button', service: 'press', target: { entity_id: entity } }]);
+    expect(document.body.querySelector('[role="status"]')?.textContent).toContain('Counter reset requested');
+    expect(button(label)).toBeUndefined();
+    expect(button('Undo')).toBeUndefined();
+  });
+
+  it('only offers a reset to admins', async () => {
+    await open(row('sensor'), false);
+    expect(button('Cleaned')).toBeUndefined();
+  });
+
+  it('shows a failure and allows a retry when the native reset fails', async () => {
+    const entity = 'button.rober2_reset_sensor_consumable';
+    store.setState({ entities: { [entity]: { state: 'unavailable' } } });
+    await open(row('sensor'));
+    await press('Cleaned');
+    await press('Yes, reset counter');
+    expect(sent()).toEqual([]);
+    expect(document.body.querySelector('[role="alert"]')).not.toBeNull();
+    await act(async () => store.setState({ entities: { [entity]: { state: 'unknown' } } }));
+    send.mockRejectedValueOnce(new Error('offline'));
+    await press('Cleaned');
+    await press('Yes, reset counter');
+    expect(sent()).toHaveLength(1);
+    expect(document.body.querySelector('[role="alert"]')).not.toBeNull();
+    expect(button('Cleaned')).toBeDefined();
+  });
+});
+
 describe('a row with info lines only', () => {
   const PLANT = {
     id: 'maint:plant:test',
