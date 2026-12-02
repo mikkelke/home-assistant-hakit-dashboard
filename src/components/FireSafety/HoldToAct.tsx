@@ -63,7 +63,6 @@ export function HoldToAct({ label, hint, onAct, holdMs = 800, tone = 'light', di
   return (
     <button
       type='button'
-      data-tap='off'
       className={`hold-to-act tone-${tone} ${holding ? 'is-holding' : ''} ${done ? 'is-done' : ''} ${className}`}
       style={{ '--hold-ms': `${holdMs}ms` } as React.CSSProperties}
       disabled={disabled}

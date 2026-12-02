@@ -156,7 +156,6 @@ export function PriceCurve48({ banded, nowMs, cheapest, peakHours, recordedDay }
         aria-valuenow={index + 1}
         aria-valuetext={`${date} ${hour}, ${price}, ${source}`}
         data-interactive='true'
-        data-tap
         onClick={selectHour}
         onKeyDown={selectByKey}
       >

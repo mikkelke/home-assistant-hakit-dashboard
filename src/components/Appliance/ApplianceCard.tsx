@@ -74,13 +74,7 @@ export function ApplianceCard({
         </span>
         <span className='appliance-title'>{title}</span>
         {quickButton && (
-          <span
-            className='appliance-quick'
-            onClick={e => e.stopPropagation()}
-            onKeyDown={e => e.stopPropagation()}
-            role='presentation'
-            data-tap='off'
-          >
+          <span className='appliance-quick' onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()} role='presentation'>
             {quickButton}
           </span>
         )}
