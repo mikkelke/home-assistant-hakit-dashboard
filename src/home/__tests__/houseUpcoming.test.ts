@@ -444,7 +444,7 @@ describe('who sees which row', () => {
     expect(canViewerSeeUpcoming(task, owner)).toBe(true);
     expect(dueRows([task], owner)).toEqual([task]);
     expect(isUpcomingFor(task, owner)).toBe(true);
-    for (const viewer of [{ ...MIKKEL, id: 'another-admin' }, { ...CLAUDIA, id: 'resident' }, RESOLVING, MIKKEL]) {
+    for (const viewer of [{ ...MIKKEL, id: 'another-admin' }, { ...CLAUDIA, id: 'owner-id' }, RESOLVING, MIKKEL]) {
       expect(canViewerSeeUpcoming(task, viewer)).toBe(false);
       expect(dueRows([task], viewer)).toEqual([]);
       expect(isUpcomingFor(task, viewer)).toBe(false);
@@ -471,6 +471,7 @@ describe('who sees which row', () => {
       { audience_users: ['Kristine', ''] },
       { audience_users: 'Kristine' },
       { audience: 'admin', audience_users: ['Kristine'] },
+      { audience: 'user', audience_user_id: 'id' },
     ]) {
       expect(parse([{ ...base, ...audience }])).toEqual([]);
     }

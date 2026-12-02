@@ -133,8 +133,8 @@ export function parseHouseUpcoming(attributes: unknown, nowMs: number): HouseUpc
 const names = (row: HouseUpcomingRow, viewer: HouseEventViewer) =>
   row.users?.some(user => user.toLowerCase() === viewer.name?.trim().toLowerCase()) === true;
 
-/** Account-specific tasks are visible only to the matching admin. Admins see all other rows; anyone else, including a viewer still resolving, the rows for everyone and
- * the rows that name them. */
+/** A personal task shows only to the admin whose account it names. Admins see every other row; anyone
+ * else, including a viewer still resolving, the rows for everyone and the rows that name them. */
 export function canViewerSeeUpcoming(row: HouseUpcomingRow, viewer: HouseEventViewer): boolean {
   if (row.userId != null) return viewer.isAdmin === true && viewer.id === row.userId;
   if (viewer.isAdmin === true) return true;
