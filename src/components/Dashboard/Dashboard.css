@@ -216,7 +216,7 @@
   }
 
   /* The kitchen tablet is read from counter distance: larger type and targets, three rows above the dock. */
-  .dashboard.is-kitchen-tablet .dashboard-content {
+  .dashboard.is-kitchen-tablet :is(.dashboard-content, .room-detail-content) {
     padding-bottom: calc(108px + env(safe-area-inset-bottom));
   }
 
@@ -244,20 +244,16 @@
     height: 36px;
   }
 
-  .dashboard.is-kitchen-tablet:not(.has-detail) .sky-menu {
-    width: 56px;
-    height: 56px;
-  }
-
   .dashboard.is-kitchen-tablet:not(.has-detail) :is(.pulse-row, .ticker, .home-pulse) {
     --chip-height: 38px;
+    --chip-radius: 19px;
     --fs-label: var(--fs-body);
     --fs-caption: 13px;
   }
 
+  .dashboard.is-kitchen-tablet:not(.has-detail) .sky > .sky-menu,
   .dashboard.is-kitchen-tablet .qa-button {
     width: 56px;
-    min-width: 56px;
     height: 56px;
   }
 

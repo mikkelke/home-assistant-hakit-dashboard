@@ -248,7 +248,7 @@ Every radius, type size, duration and tint share comes from a token in `src/inde
 | Duration | `--dur-press` 120 ms (press, hover, colour), `--dur-sheet` 220 ms (open, expand, a state change), `--dur-sheet-exit` 130 ms, `--dur-slow` 800 ms (a bar or ring filling) |
 | Tint | `--tint-wash` 8 %, `--tint-chip` 12 %, `--tint-glyph` 16 % |
 
-Outside the scale on purpose: hairlines, dots and bars at 1 to 5 px; `999px` pills, `50%` circles and any radius that is half its element's size; icon sizes set through `font-size`; figures above 22 px; charts, the sensor map and the transit chips; the coffee stage, the cook stage and the hold buttons, which are read from across the kitchen and whose fill time is the hold time; the kitchen tablet's Home overview, whose tiles, pulse chips and dock grow for counter distance (`is-kitchen-tablet` in `Dashboard.css`); looping ambient animations and the reduced-motion reset.
+Outside the scale on purpose: hairlines, dots and bars at 1 to 5 px; `999px` pills, `50%` circles and any radius that is half its element's size; icon sizes set through `font-size`; figures above 22 px; charts, the sensor map and the transit chips; the coffee stage, the cook stage and the hold buttons, which are read from across the kitchen and whose fill time is the hold time; the kitchen tablet's Home overview, whose tile text, pulse chips and dock grow for counter distance (`is-kitchen-tablet` in `Dashboard.css`); looping ambient animations and the reduced-motion reset.
 
 **The Haptics Rule.** Only a completed hold ticks, through `hapticTick()`, never a raw `navigator.vibrate`. Taps, navigation, sliders, chart scrubbing and map drags are quiet. In the Home Assistant companion app, the tick uses HA's `haptic` event.
 
