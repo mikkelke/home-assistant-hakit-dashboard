@@ -37,7 +37,6 @@ import type { SaveQueue } from '../../sensorMap/saveQueue';
 import { nextPoint, surveyPoints, surveyProgress, type SurveyPoint } from '../../sensorMap/survey';
 import { readWifi, runWifi, sendUpdateCommand } from '../../sensorMap/wifi';
 import { useViewer } from '../../hooks/useViewer';
-import { hapticTick } from '../../utils/haptics';
 import { CaptureSheet, type SurveyTarget } from './CaptureSheet';
 import { CoverageBar } from './CoverageBar';
 import { HIT_RADIUS_PX } from './DeviceMarker';
@@ -466,7 +465,6 @@ function MapWorkspace({ queue, suggest, onClose }: WorkspaceProps) {
       } else {
         const deg = bearingTo({ x: origin.x, y: origin.y, h: null }, event.world[0], event.world[1]);
         if (deg === null) return;
-        if (origin.last?.kind === 'facing' && origin.last.deg !== deg) hapticTick();
         origin.last = { kind: 'facing', key: origin.key, deg };
       }
       setDrag(origin.last);

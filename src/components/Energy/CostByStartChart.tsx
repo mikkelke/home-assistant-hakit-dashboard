@@ -94,7 +94,6 @@ export function CostByStartChart({ curve, plan, startLabel, doneByLabel }: CostB
   const scrub = useChartScrub({
     slots: points.length,
     fullWidth: true,
-    vibrateOnStep: false,
     onScrub: slot => setSelectedMs(points[slot].startMs),
   });
   const geometry = useMemo(() => curveGeometry(points, plan, startLabel), [points, plan, startLabel]);

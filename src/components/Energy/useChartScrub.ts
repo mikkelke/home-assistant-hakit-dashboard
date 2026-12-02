@@ -16,7 +16,6 @@ interface UseChartScrubOptions {
   onScrub: (slot: number, phase: ScrubPhase) => void;
   /** Use the full SVG width for charts whose plot has no horizontal padding. */
   fullWidth?: boolean;
-  vibrateOnStep?: boolean;
 }
 
 /** Horizontal movement beyond this engages scrubbing (finger); mouse engages sooner. */
@@ -29,7 +28,6 @@ interface ScrubState {
   originY: number;
   engaged: boolean;
   isTouch: boolean;
-  lastSlot: number;
   abandoned: boolean;
 }
 
@@ -37,14 +35,13 @@ interface ScrubState {
  * a live scrub that follows the finger, and a vertical drag is left to the browser so the page
  * still scrolls (pair with `touch-action: pan-y` on the SVG). Handlers are shareable across
  * several SVGs. The slot is derived from the pointer position in the SVG's own bounding rect. */
-export function useChartScrub({ slots, onScrub, fullWidth = false, vibrateOnStep = true }: UseChartScrubOptions): ScrubHandlers {
+export function useChartScrub({ slots, onScrub, fullWidth = false }: UseChartScrubOptions): ScrubHandlers {
   const stateRef = useRef<ScrubState>({
     pointerId: null,
     originX: 0,
     originY: 0,
     engaged: false,
     isTouch: false,
-    lastSlot: -1,
     abandoned: false,
   });
 
@@ -65,7 +62,6 @@ export function useChartScrub({ slots, onScrub, fullWidth = false, vibrateOnStep
       s.isTouch = event.pointerType !== 'mouse';
       s.engaged = false;
       s.abandoned = false;
-      s.lastSlot = slotFromEvent(event);
     };
 
     const onPointerMove = (event: ReactPointerEvent<SVGSVGElement>) => {
@@ -88,12 +84,7 @@ export function useChartScrub({ slots, onScrub, fullWidth = false, vibrateOnStep
         }
       }
 
-      const slot = slotFromEvent(event);
-      if (slot !== s.lastSlot) {
-        s.lastSlot = slot;
-        if (vibrateOnStep && s.isTouch && typeof navigator.vibrate === 'function') navigator.vibrate(3);
-      }
-      onScrub(slot, 'move');
+      onScrub(slotFromEvent(event), 'move');
     };
 
     const onPointerUp = (event: ReactPointerEvent<SVGSVGElement>) => {
@@ -116,5 +107,5 @@ export function useChartScrub({ slots, onScrub, fullWidth = false, vibrateOnStep
     };
 
     return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel };
-  }, [slots, onScrub, fullWidth, vibrateOnStep]);
+  }, [slots, onScrub, fullWidth]);
 }

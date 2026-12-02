@@ -250,7 +250,7 @@ Every radius, type size, duration and tint share comes from a token in `src/inde
 
 Outside the scale on purpose: hairlines, dots and bars at 1 to 5 px; `999px` pills, `50%` circles and any radius that is half its element's size; icon sizes set through `font-size`; figures above 22 px; charts, the sensor map and the transit chips; the coffee stage, the cook stage and the hold buttons, which are read from across the kitchen and whose fill time is the hold time; looping ambient animations and the reduced-motion reset.
 
-**The Haptics Rule.** Use `hapticTick()` sparingly to confirm specific actions, such as completing a hold. Routine navigation and brightness, volume and playback sliders are quiet. In the Home Assistant companion app, the tick uses HA's `haptic` event.
+**The Haptics Rule.** Only a completed hold ticks, through `hapticTick()`, never a raw `navigator.vibrate`. Taps, navigation, sliders, chart scrubbing and map drags are quiet. In the Home Assistant companion app, the tick uses HA's `haptic` event.
 
 ## Components
 
