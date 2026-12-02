@@ -248,7 +248,7 @@ Every radius, type size, duration and tint share comes from a token in `src/inde
 | Duration | `--dur-press` 120 ms (press, hover, colour), `--dur-sheet` 220 ms (open, expand, a state change), `--dur-sheet-exit` 130 ms, `--dur-slow` 800 ms (a bar or ring filling) |
 | Tint | `--tint-wash` 8 %, `--tint-chip` 12 %, `--tint-glyph` 16 % |
 
-Outside the scale on purpose: hairlines, dots and bars at 1 to 5 px; `999px` pills, `50%` circles and any radius that is half its element's size; icon sizes set through `font-size`; figures above 22 px; charts, the sensor map and the transit chips; the coffee stage, the cook stage and the hold buttons, which are read from across the kitchen and whose fill time is the hold time; looping ambient animations and the reduced-motion reset.
+Outside the scale on purpose: hairlines, dots and bars at 1 to 5 px; `999px` pills, `50%` circles and any radius that is half its element's size; icon sizes set through `font-size`; figures above 22 px; charts, the sensor map and the transit chips; the coffee stage, the cook stage and the hold buttons, which are read from across the kitchen and whose fill time is the hold time; the kitchen tablet's Home overview, whose tiles, pulse chips and dock grow for counter distance (`is-kitchen-tablet` in `Dashboard.css`); looping ambient animations and the reduced-motion reset.
 
 **The Haptics Rule.** Only a completed hold ticks, through `hapticTick()`, never a raw `navigator.vibrate`. Taps, navigation, sliders, chart scrubbing and map drags are quiet. In the Home Assistant companion app, the tick uses HA's `haptic` event.
 
@@ -273,7 +273,7 @@ Header on the card colour with a hairline underneath: glyph disc, title, 44 px i
 A centred overlay on device charcoal, max 420 px wide and 85vh, 24 px corners, a 32 px round close button with its hit area extended by 6 px. The climate sheet anchors to the bottom instead.
 
 ### Quick-access dock
-Five 48 px buttons (44 px on narrow phones, radius 12 px) on a 16 px rounded bar: access, media (a green count badge while something plays), transit (a dot for an alert), timeline, weather. Icon only; a badge or dot is the only state. The dock is hidden while a quick-access sheet is open.
+Five 48 px buttons (44 px on narrow phones, 56 px on the kitchen tablet, radius 12 px) on a 16 px rounded bar: access, media (a green count badge while something plays), transit (a dot for an alert), timeline, weather. Icon only; a badge or dot is the only state. The dock is hidden while a quick-access sheet is open.
 
 ### Quick-access sheet
 Access, media, transit, weather and delivery open the same sheet: #1c1c1e, 24 px corners, 560 px wide at most, 85vh, 1.25 rem padding (0.9 rem up to 480 px). The header is a 2.1 rem glyph disc (the dock icon, tinted per sheet: brass access, blue media, mint transit, sky delivery), a 1.05 rem/600 title and at most one 2.1 rem round action with a 44 px hit area; no hairline. Weather draws its own header on the same surface. One 48 px round close floats at the bottom right of the screen on phones and the top right elsewhere. Delivery has no dock button: the sky ticker's delivery chip opens it (sky while a delivery is on its way, gold when it is arriving, a quiet parcel count when only parcels days away are left). It lists a card per delivery, with a four-step strip for a food order, then the parcels still to come.

@@ -209,6 +209,17 @@ describe('the #coffee route', () => {
   });
 });
 
+describe('the kitchen tablet layout', () => {
+  it('marks the dashboard for the kitchen tablet only', async () => {
+    viewer.name = 'Rooftop';
+    await mount();
+    expect(document.querySelector('.dashboard')?.classList.contains('is-kitchen-tablet')).toBe(true);
+    viewer.name = 'Mikkel';
+    await mount();
+    expect(document.querySelector('.dashboard')?.classList.contains('is-kitchen-tablet')).toBe(false);
+  });
+});
+
 describe('the Kitchen tile on Home', () => {
   const KITCHEN = { area_id: 'kitchen', name: 'Kitchen' };
   const LIVING = { area_id: 'living_room', name: 'Living room' };
