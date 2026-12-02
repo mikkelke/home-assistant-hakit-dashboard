@@ -43,7 +43,7 @@ import {
   scenarioWords,
   type HouseScenario,
 } from '../../home/houseScenarios';
-import { canViewerSeeUpcoming, hasSheet, parseHouseUpcoming } from '../../home/houseUpcoming';
+import { canViewerSeeUpcoming, hasSheet, parseHouseUpcoming, type HouseUpcomingRow } from '../../home/houseUpcoming';
 import { MARKERS } from '../../home/markers';
 import { MotionScopeContext, useMotionSlot } from '../../home/motionBudget';
 import { linkedRing, NOW_RESOLVE_GIVE_UP_MS, resolveNowFocus, resolveNowItem, type NowResolution } from '../../home/nowResolve';
@@ -79,6 +79,7 @@ import {
   type UpRow,
 } from './nowModel';
 import { MaintSheet } from './MaintSheet';
+import { rober2Maintenance } from './rober2Maintenance';
 import { useOlderHouseEvents } from './useOlderHouseEvents';
 import { useRoberMaps } from './useRoberMaps';
 import './NowView.css';
@@ -587,13 +588,13 @@ function PlanCard({ row, isAdmin, focused }: { row: PlanRow; isAdmin: boolean; f
 
 /** A `sensor.house_upcoming` row, drawn like the Rober2 card: no buttons, a tap opens its sheet when it has one
  * (a maintenance row with a guide or a Done button). */
-function UpCard({ row, focused, onOpenSheet }: { row: UpRow; focused: boolean; onOpenSheet: (id: string) => void }) {
+function UpCard({ row, focused, onOpenSheet }: { row: UpRow; focused: boolean; onOpenSheet: (row: HouseUpcomingRow) => void }) {
   const up = row.row;
   const tone = UP_TONES[up.kind];
   return (
     <RowShell id={row.id} time={up.atMs != null ? formatHomeClock(up.atMs) : null} tone={tone} focused={focused}>
       <RowBody
-        onTap={hasSheet(up) ? () => onOpenSheet(up.id) : undefined}
+        onTap={hasSheet(up) ? () => onOpenSheet(up) : undefined}
         className='now-card'
         label={[up.title, up.detail, up.chip].filter(Boolean).join(', ')}
       >
@@ -760,9 +761,11 @@ export function NowView({ focus, itemId, arrival, linkArrived = false, onBack, o
     },
     [exists]
   );
-  // The row whose sheet is open, by id: the sheet reads the live row, so it follows a Done and closes with the row.
-  const [sheetId, setSheetId] = useState<string | null>(null);
-  const sheetRow = sheetId == null ? null : (upRows.find(row => row.id === sheetId && hasSheet(row)) ?? null);
+  // Keep the opened Rober2 row if the live counter reset removes it before the sheet can report the result.
+  const [sheetSelection, setSheetSelection] = useState<string | HouseUpcomingRow | null>(null);
+  const sheetId = typeof sheetSelection === 'string' ? sheetSelection : sheetSelection?.id;
+  const sheetFallback = typeof sheetSelection === 'object' && viewer.isAdmin === true ? sheetSelection : null;
+  const sheetRow = upRows.find(row => row.id === sheetId && hasSheet(row)) ?? sheetFallback;
   const mapWhen = (map: MapEntry) => {
     const atMs = mapEntryMs(map);
     return atMs == null ? '' : `${dayLabel(atMs, nowMs)} ${formatHomeClock(atMs)}`;
@@ -957,7 +960,11 @@ export function NowView({ focus, itemId, arrival, linkArrived = false, onBack, o
                 {row.type === 'marker' ? (
                   <Marker row={row} focused={isFocused(row.id)} />
                 ) : row.type === 'up' ? (
-                  <UpCard row={row} focused={isFocused(row.id)} onOpenSheet={setSheetId} />
+                  <UpCard
+                    row={row}
+                    focused={isFocused(row.id)}
+                    onOpenSheet={up => setSheetSelection(rober2Maintenance(up.id) ? up : up.id)}
+                  />
                 ) : (
                   <PlanCard row={row} isAdmin={viewer.isAdmin === true} focused={isFocused(row.id)} />
                 )}
@@ -988,7 +995,7 @@ export function NowView({ focus, itemId, arrival, linkArrived = false, onBack, o
         <MaintSheet
           row={sheetRow}
           isAdmin={viewer.isAdmin === true}
-          onClose={() => setSheetId(null)}
+          onClose={() => setSheetSelection(null)}
           soil={plantOfRow(sheetRow.id, visibleEvents, exists)}
         />
       )}
