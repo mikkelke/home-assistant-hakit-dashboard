@@ -136,8 +136,7 @@ const names = (row: HouseUpcomingRow, viewer: HouseEventViewer) =>
 /** A personal task shows only to the admin whose account it names. Admins see every other row; anyone
  * else, including a viewer still resolving, the rows for everyone and the rows that name them. */
 export function canViewerSeeUpcoming(row: HouseUpcomingRow, viewer: HouseEventViewer): boolean {
-  if (row.userId != null) return viewer.isAdmin === true && viewer.id === row.userId;
-  if (viewer.isAdmin === true) return true;
+  if (viewer.isAdmin === true) return row.userId == null || viewer.id === row.userId;
   return !row.adminOnly && (row.users == null || names(row, viewer));
 }
 

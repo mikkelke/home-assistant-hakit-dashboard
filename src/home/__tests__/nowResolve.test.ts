@@ -4,8 +4,8 @@ import { episodeCandidates, houseEpisodes, parseHouseEvents, visibleHouseEvents,
 import { focusWindowMs, linkedRing, resolveNowFocus, resolveNowItem, type NowCandidate } from '../nowResolve';
 import feed from './fixtures/house-events.json';
 
-const MIKKEL: HouseEventViewer = { isAdmin: true, name: 'Mikkel' };
-const KRISTINE: HouseEventViewer = { isAdmin: false, name: 'Kristine' };
+const MIKKEL: HouseEventViewer = { isAdmin: true, name: 'Mikkel', id: null };
+const KRISTINE: HouseEventViewer = { isAdmin: false, name: 'Kristine', id: null };
 
 const events = parseHouseEvents(feed.attributes.events);
 const candidatesFor = (viewer: HouseEventViewer) => episodeCandidates(houseEpisodes(visibleHouseEvents(events, viewer)));

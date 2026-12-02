@@ -136,8 +136,8 @@ export function newestEventMs(value: unknown, kind: NowFocusKind): number | null
 }
 
 export interface HouseEventViewer {
-  /** HA account id when known. */
-  id?: string | null;
+  /** HA account id; null while the lookup resolves or when it fails. */
+  id: string | null;
   /** null while the HA user lookup resolves. */
   isAdmin: boolean | null;
   name: string | null;

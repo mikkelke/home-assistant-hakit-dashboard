@@ -8,9 +8,9 @@ import { nextUp } from '../nextUp';
 import { readQuietHours } from '../quietHours';
 import { readUpcoming, type UpcomingEntity } from '../upcoming';
 
-const MIKKEL: HouseEventViewer = { isAdmin: true, name: 'Mikkel' };
-const KRISTINE: HouseEventViewer = { isAdmin: false, name: 'Kristine' };
-const CLAUDIA: HouseEventViewer = { isAdmin: false, name: 'Claudia' };
+const MIKKEL: HouseEventViewer = { isAdmin: true, name: 'Mikkel', id: null };
+const KRISTINE: HouseEventViewer = { isAdmin: false, name: 'Kristine', id: null };
+const CLAUDIA: HouseEventViewer = { isAdmin: false, name: 'Claudia', id: null };
 
 const QUIET = readQuietHours('22:00:00', '07:00:00');
 const entity = (state: string, attributes: Record<string, unknown> = {}): UpcomingEntity => ({ state, attributes });

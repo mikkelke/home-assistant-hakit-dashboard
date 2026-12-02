@@ -20,9 +20,9 @@ import {
   type UpcomingItem,
 } from '../upcoming';
 
-const MIKKEL: HouseEventViewer = { isAdmin: true, name: 'Mikkel' };
-const CLAUDIA: HouseEventViewer = { isAdmin: false, name: 'Claudia' };
-const RESOLVING: HouseEventViewer = { isAdmin: null, name: null };
+const MIKKEL: HouseEventViewer = { isAdmin: true, name: 'Mikkel', id: null };
+const CLAUDIA: HouseEventViewer = { isAdmin: false, name: 'Claudia', id: null };
+const RESOLVING: HouseEventViewer = { isAdmin: null, name: null, id: null };
 
 const entity = (state: string, attributes: Record<string, unknown> = {}): UpcomingEntity => ({ state, attributes });
 const reader = (entities: Record<string, UpcomingEntity>) => (id: string) => entities[id];

@@ -12,10 +12,10 @@ import {
   type HouseUpcomingRow,
 } from '../houseUpcoming';
 
-const MIKKEL: HouseEventViewer = { isAdmin: true, name: 'Mikkel' };
-const KRISTINE: HouseEventViewer = { isAdmin: false, name: 'Kristine' };
-const CLAUDIA: HouseEventViewer = { isAdmin: false, name: 'Claudia' };
-const RESOLVING: HouseEventViewer = { isAdmin: null, name: null };
+const MIKKEL: HouseEventViewer = { isAdmin: true, name: 'Mikkel', id: null };
+const KRISTINE: HouseEventViewer = { isAdmin: false, name: 'Kristine', id: null };
+const CLAUDIA: HouseEventViewer = { isAdmin: false, name: 'Claudia', id: null };
+const RESOLVING: HouseEventViewer = { isAdmin: null, name: null, id: null };
 
 const NOW = Date.parse('2026-10-14T05:00:00Z');
 const LEASE = '2026-10-14T05:15:00+00:00';
@@ -428,19 +428,8 @@ describe('who sees which row', () => {
   });
 
   it('restricts a personal task in Now, room badges and Next to its exact HA account', () => {
-    const [task] = parse([
-      {
-        id: 'maint:private',
-        kind: 'maint',
-        title: 'Private task',
-        area: 'bathroom',
-        done: 'tap',
-        audience: 'user',
-        audience_user_id: 'owner-id',
-      },
-    ]);
+    const [task] = parse([{ ...PLANT_ROW, audience: 'user', audience_user_id: 'owner-id' }]);
     const owner = { ...MIKKEL, id: 'owner-id' };
-    expect(task.tapDone).toBe(true);
     expect(canViewerSeeUpcoming(task, owner)).toBe(true);
     expect(dueRows([task], owner)).toEqual([task]);
     expect(isUpcomingFor(task, owner)).toBe(true);

@@ -590,12 +590,6 @@ export function LightCard({ areaName, entities, callService }: LightCardProps) {
                           setSliderValues(prev => ({ ...prev, [lightId]: val }));
                           setDragging(prev => ({ ...prev, [lightId]: true }));
                         }}
-                        onInput={e => {
-                          // iOS Safari needs onInput for real-time updates while dragging
-                          const val = parseInt((e.target as HTMLInputElement).value);
-                          setSliderValues(prev => ({ ...prev, [lightId]: val }));
-                          setDragging(prev => ({ ...prev, [lightId]: true }));
-                        }}
                         onMouseUp={() => {
                           const val = sliderValues[lightId] ?? brightness;
                           handleBrightnessCommit(lightId, val);

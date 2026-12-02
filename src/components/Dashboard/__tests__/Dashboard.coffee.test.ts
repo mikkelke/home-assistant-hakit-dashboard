@@ -228,8 +228,8 @@ describe('the Kitchen tile on Home', () => {
     await settle();
   };
 
-  it('opens the Kitchen room panel on the wine-fridge tablet', async () => {
-    viewer.name = 'Rooftop';
+  it.each(['Rooftop', 'Kristine'])('opens the Kitchen room panel for %s', async name => {
+    viewer.name = name;
     await mount();
     const push = vi.spyOn(window.history, 'pushState');
     await tap(KITCHEN);
@@ -241,24 +241,13 @@ describe('the Kitchen tile on Home', () => {
     expect(taps).toHaveBeenCalledWith('home.room', 'kitchen');
   });
 
-  it('still opens the room panel for the other rooms on the tablet', async () => {
+  it('opens the room panel for the other rooms on the tablet', async () => {
     viewer.name = 'Rooftop';
     await mount();
     await tap(LIVING);
     expect(has('#coffee-stage')).toBe(false);
     expect(document.querySelector('#room-detail')?.getAttribute('data-area')).toBe('living_room');
     expect(window.location.hash).toBe('#room=living_room');
-  });
-
-  it('opens the Kitchen room panel on a phone, as before', async () => {
-    viewer.name = 'Kristine';
-    await mount();
-    await tap(KITCHEN);
-    expect(has('#coffee-stage')).toBe(false);
-    expect(document.querySelector('#room-detail')?.getAttribute('data-area')).toBe('kitchen');
-    expect(window.location.hash).toBe('#room=kitchen');
-    expect(taps).not.toHaveBeenCalledWith('coffee.stage', expect.anything());
-    expect(taps).toHaveBeenCalledWith('home.room', 'kitchen');
   });
 
   it('opens Coffee explicitly from Kitchen and returns to the room panel', async () => {

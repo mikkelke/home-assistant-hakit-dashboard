@@ -10,8 +10,8 @@ import archive from '../../Vacuum/__tests__/fixtures/rober2-maps.json';
 import { roberRounds } from '../../Vacuum/sessionRooms';
 import { buildNowTimeline, dayBreaks, dayLabel, etaInQuietHours, rowTone, timelineMarkers, type PastRow, type RoomRow } from '../nowModel';
 
-const MIKKEL: HouseEventViewer = { isAdmin: true, name: 'Mikkel' };
-const KRISTINE: HouseEventViewer = { isAdmin: false, name: 'Kristine' };
+const MIKKEL: HouseEventViewer = { isAdmin: true, name: 'Mikkel', id: null };
+const KRISTINE: HouseEventViewer = { isAdmin: false, name: 'Kristine', id: null };
 
 const events = parseHouseEvents(feed.attributes.events);
 const episodesFor = (viewer: HouseEventViewer) => houseEpisodes(visibleHouseEvents(events, viewer));

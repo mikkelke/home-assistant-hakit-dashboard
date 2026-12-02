@@ -14,11 +14,11 @@ import {
 } from '../houseEvents';
 import feed from './fixtures/house-events.json';
 
-const MIKKEL: HouseEventViewer = { isAdmin: true, name: 'Mikkel' };
-const KRISTINE: HouseEventViewer = { isAdmin: false, name: 'Kristine' };
-const CLAUDIA: HouseEventViewer = { isAdmin: false, name: 'Claudia' };
-const ROOFTOP_TABLET: HouseEventViewer = { isAdmin: false, name: 'Rooftop' };
-const RESOLVING: HouseEventViewer = { isAdmin: null, name: null };
+const MIKKEL: HouseEventViewer = { isAdmin: true, name: 'Mikkel', id: null };
+const KRISTINE: HouseEventViewer = { isAdmin: false, name: 'Kristine', id: null };
+const CLAUDIA: HouseEventViewer = { isAdmin: false, name: 'Claudia', id: null };
+const ROOFTOP_TABLET: HouseEventViewer = { isAdmin: false, name: 'Rooftop', id: null };
+const RESOLVING: HouseEventViewer = { isAdmin: null, name: null, id: null };
 
 const live = parseHouseEvents(feed.attributes.events);
 
@@ -210,7 +210,7 @@ describe('audience rule', () => {
     expect(canViewerSee(adminRow, KRISTINE)).toBe(false);
     expect(canViewerSee(claudiasRow, KRISTINE)).toBe(false);
     expect(canViewerSee(claudiasRow, CLAUDIA)).toBe(true);
-    expect(canViewerSee(claudiasRow, { isAdmin: false, name: ' claudia ' })).toBe(true);
+    expect(canViewerSee(claudiasRow, { isAdmin: false, name: ' claudia ', id: null })).toBe(true);
   });
 
   it('keeps wake rows Mikkel only even without an admin audience', () => {
