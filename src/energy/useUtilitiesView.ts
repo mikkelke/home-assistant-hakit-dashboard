@@ -3,14 +3,17 @@ import { useHass } from '@hakit/core';
 import type { Connection } from 'home-assistant-js-websocket';
 import { UTILITY_METERS, UTILITY_STATS_SOURCE } from '../config/utilities';
 import { dedupeFetch, getCached, setCached } from './cache';
+import { homeWallTime, homeWallTimeToMs } from './homeTime';
+import { HOME_CALENDAR } from './period';
 import type { Period } from './types';
 import {
   assembleUtilityView,
   periodDataEndMs,
-  UTILITY_CALENDAR,
+  utilityDailyBasis,
   utilityStatIds,
   utilityStatsWindows,
   yearEarlier,
+  type UtilityDailyBasis,
   type UtilityStatMap,
   type UtilityView,
 } from './utilities';
@@ -87,16 +90,15 @@ export interface UseUtilitiesViewResult {
   reload: () => void;
 }
 
-/** The meters over one period from `anchorStartMs` (a `UTILITY_CALENDAR` start) and over the same span
- * a year earlier, both counted up to `dataEndMs` when that falls inside the period. Cached in memory
- * only: ista rewrites its cost rows when a year's prices settle. */
+/** The meters over one period from the shared home calendar and over the same span a year earlier.
+ * Both stop at the data cutoff. Cached in memory only: ista revises costs when a year's prices settle. */
 export function useUtilitiesView(period: Period, anchorStartMs: number, dataEndMs: number | null): UseUtilitiesViewResult {
   const connection = useHass(s => s.connection);
   const [result, setResult] = useState<FetchResult>({ key: '', data: null, error: null, refreshing: false });
   const [reloadTick, setReloadTick] = useState(0);
   const reload = useCallback(() => setReloadTick(tick => tick + 1), []);
 
-  const endMs = UTILITY_CALENDAR.step(period, anchorStartMs, 1);
+  const endMs = HOME_CALENDAR.step(period, anchorStartMs, 1);
   const cutMs = periodDataEndMs(anchorStartMs, endMs, dataEndMs);
   const key = `utilities:${period}:${anchorStartMs}:${cutMs}`;
 
@@ -154,4 +156,40 @@ export function useUtilitiesView(period: Period, anchorStartMs: number, dataEndM
     error: current ? result.error : null,
     reload,
   };
+}
+
+/** One short recorder query, independent of the selected display period. */
+export function useUtilityDailyBasis(todayMs: number, dataEndMs: number | null): UtilityDailyBasis | null {
+  const connection = useHass(s => s.connection);
+  const [sample, setSample] = useState<{ key: string; basis: UtilityDailyBasis | null }>();
+  const { year, month, day } = homeWallTime(todayMs);
+  const start = homeWallTimeToMs(year, month, day - 35);
+  const end = Math.min(todayMs, dataEndMs ?? todayMs);
+  const key = `utility-daily-basis:${end}`;
+
+  useEffect(() => {
+    if (!connection || end <= start) return;
+    let active = true;
+    const read = () => {
+      dedupeFetch(key, Date.now(), async () => {
+        const ids = await loadStatIds(connection);
+        return utilityDailyBasis(await loadView(connection, ids, 'month', start, end, end));
+      }).then(
+        basis => {
+          if (active) setSample({ key, basis });
+        },
+        () => {
+          if (active) setSample({ key, basis: null });
+        }
+      );
+    };
+    read();
+    connection.addEventListener('ready', read);
+    return () => {
+      active = false;
+      connection.removeEventListener('ready', read);
+    };
+  }, [connection, end, key, start]);
+
+  return sample?.key === key ? sample.basis : null;
 }

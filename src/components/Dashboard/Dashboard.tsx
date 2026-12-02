@@ -929,6 +929,10 @@ export function Dashboard() {
     setSelectedRoom(null);
   };
 
+  const handleEnergyTabHashWritten = useCallback((hash: string) => {
+    lastHandledHashRef.current = hash;
+  }, []);
+
   const handleCloseEnergy = useCallback(() => {
     setEnergyOpen(false);
     replaceRouteHistory('energy');
@@ -1266,7 +1270,7 @@ export function Dashboard() {
 
         {energyOpen && (
           <Suspense fallback={<div className='energy-page-loading' />}>
-            <EnergyPage onClose={handleCloseEnergy} />
+            <EnergyPage onClose={handleCloseEnergy} onTabHashWritten={handleEnergyTabHashWritten} />
           </Suspense>
         )}
 

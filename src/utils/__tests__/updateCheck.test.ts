@@ -4,8 +4,9 @@ import { handleStaleChunk, loadedByUpdate } from '../updateCheck';
 const NOW = Date.parse('2026-10-16T08:00:00Z');
 
 /** A window whose sessionStorage holds the update guard as `raw`, or throws when `raw` is an Error. */
-function withGuard(raw: string | null | Error) {
+function withGuard(raw: string | null | Error, nonce?: number) {
   vi.stubGlobal('window', {
+    location: { href: `https://ha.example/local/ha-dashboard/index.html${nonce == null ? '' : `?_v=${nonce}`}` },
     sessionStorage: {
       getItem: () => {
         if (raw instanceof Error) throw raw;
@@ -24,14 +25,21 @@ describe('loadedByUpdate', () => {
   it('is true for the page an update reload has just brought up', () => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
-    withGuard(JSON.stringify({ version: 'abc123', at: NOW - 20_000 }));
+    withGuard(JSON.stringify({ version: 'abc123', at: NOW - 20_000 }), NOW - 20_000);
     expect(loadedByUpdate()).toBe(true);
   });
 
   it('is false once the reload is old news', () => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
-    withGuard(JSON.stringify({ version: 'abc123', at: NOW - 3 * 60_000 }));
+    withGuard(JSON.stringify({ version: 'abc123', at: NOW - 3 * 60_000 }), NOW - 3 * 60_000);
+    expect(loadedByUpdate()).toBe(false);
+  });
+
+  it('does not count a recreated iframe with its original URL as the update reload', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    withGuard(JSON.stringify({ version: 'abc123', at: NOW - 20_000 }));
     expect(loadedByUpdate()).toBe(false);
   });
 
@@ -55,34 +63,59 @@ describe('loadedByUpdate', () => {
 describe('handleStaleChunk', () => {
   function staleChunkWindow() {
     const store = new Map<string, string>();
-    const replace = vi.fn();
+    const originalHref = 'https://ha.example/local/ha-dashboard/index.html?mode=test#energy=bill';
+    const location = {
+      href: originalHref,
+      replace: vi.fn((url: string) => {
+        location.href = url;
+      }),
+    };
     vi.stubGlobal('__APP_BUILD_VERSION__', 'build-1');
     vi.stubGlobal('window', {
-      location: { href: 'https://ha.example/local/ha-dashboard/index.html', replace },
+      location,
       sessionStorage: { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => store.set(key, value) },
     });
-    return replace;
+    return {
+      replace: location.replace,
+      remount: () => {
+        location.href = originalHref;
+      },
+    };
   }
 
   it('reloads the page once and swallows the error', () => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
-    const replace = staleChunkWindow();
+    const { replace } = staleChunkWindow();
     const event = new Event('vite:preloadError', { cancelable: true });
     handleStaleChunk(event);
     expect(event.defaultPrevented).toBe(true);
     expect(replace).toHaveBeenCalledOnce();
-    expect(replace.mock.calls[0][0]).toContain('_v=');
+    const url = new URL(replace.mock.calls[0][0]);
+    expect(url.searchParams.get('_v')).toBe(String(NOW));
+    expect(url.searchParams.get('mode')).toBe('test');
+    expect(url.hash).toBe('#energy=bill');
   });
 
   it('lets the error through when the reload did not help', () => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
-    const replace = staleChunkWindow();
+    const { replace } = staleChunkWindow();
     handleStaleChunk(new Event('vite:preloadError', { cancelable: true }));
     const again = new Event('vite:preloadError', { cancelable: true });
     handleStaleChunk(again);
     expect(again.defaultPrevented).toBe(false);
     expect(replace).toHaveBeenCalledOnce();
+  });
+
+  it('retries a cached index when Lovelace recreates the frame from its original URL', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const { replace, remount } = staleChunkWindow();
+    handleStaleChunk(new Event('vite:preloadError', { cancelable: true }));
+    remount();
+    vi.setSystemTime(NOW + 100);
+    handleStaleChunk(new Event('vite:preloadError', { cancelable: true }));
+    expect(replace).toHaveBeenCalledTimes(2);
   });
 });

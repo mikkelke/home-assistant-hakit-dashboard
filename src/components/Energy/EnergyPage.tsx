@@ -3,33 +3,33 @@ import { Icon } from '@iconify/react';
 import { useEnergyConfig, type Period } from '../../energy';
 import { nextDisabled, startOfLocalDay, startOfPeriod, stepAnchor } from '../../energy/period';
 import { useSwipeToClose } from '../../hooks';
-import { buildHistoryUrlWithHash, getAccessibleHistoryWindow, replaceHistoryState } from '../../utils/navigation';
+import { buildHistoryUrlWithHash, getAccessibleHistoryWindow, replaceHistoryState, ROUTE_ADOPTED_EVENT } from '../../utils/navigation';
 import { LazyBoundary } from '../Lazy/LazyBoundary';
-import { BillTab } from './BillTab';
 import { EnergyTabs } from './EnergyTabs';
 import { LiveTab } from './LiveTab';
-import { energyHash, energyTabFromHash, type EnergyTab } from './energyTab';
+import { costsSourceFromHash, energyHash, energyTabFromHash, type CostsSource, type EnergyTab } from './energyTab';
 import { PlanTab } from './PlanTab';
 import { RoomsTab } from './RoomsTab';
 import { StatsState } from './StatsState';
 import { UsageTab } from './UsageTab';
 import './EnergyPage.css';
 
-// Water and heat load with their own tab, outside the Energy chunk.
-const UtilitiesTab = lazy(() => import('./UtilitiesTab'));
+const CostsTab = lazy(() => import('./CostsTab'));
 
 interface EnergyPageProps {
   onClose: () => void;
+  onTabHashWritten?: (hash: string) => void;
 }
 
-/** Reads the initial tab from the `#energy=<tab>` hash through `getAccessibleHistoryWindow()`, like
- * every other hash read in this app (iframe-safe, see utils/navigation.ts). */
-function tabFromHash(): EnergyTab {
-  return energyTabFromHash(getAccessibleHistoryWindow()?.location.hash ?? '');
+function currentEnergyHash(): string {
+  return getAccessibleHistoryWindow()?.location.hash ?? '';
 }
 
-function EnergyPageView({ onClose }: EnergyPageProps) {
-  const [tab, setTab] = useState<EnergyTab>(() => tabFromHash());
+function EnergyPageView({ onClose, onTabHashWritten }: EnergyPageProps) {
+  const [tab, setTab] = useState<EnergyTab>(() => energyTabFromHash(currentEnergyHash()));
+  const [costsSource, setCostsSource] = useState(() => costsSourceFromHash(currentEnergyHash()));
+  const [costsPeriod, setCostsPeriod] = useState<Period>('month');
+  const [costsAnchor, setCostsAnchor] = useState<number | null>(null);
   const [period, setPeriod] = useState<Period>('day');
   const [anchorStartMs, setAnchorStartMs] = useState(() => startOfLocalDay(Date.now()));
   // Clock-in-state (purity lint forbids Date.now()/new Date() in render): a 1-minute tick keeps
@@ -54,20 +54,49 @@ function EnergyPageView({ onClose }: EnergyPageProps) {
     return () => window.clearInterval(id);
   }, []);
 
+  // Dashboard tells mounted overlays when it adopts an external link, including one inside Energy.
+  useEffect(() => {
+    const followEnergyLink = () => {
+      const hash = currentEnergyHash();
+      if (hash !== '#energy' && !hash.startsWith('#energy=')) return;
+      const target = energyTabFromHash(hash);
+      setTab(target);
+      if (target === 'bill') setCostsSource(costsSourceFromHash(hash));
+    };
+    window.addEventListener(ROUTE_ADOPTED_EVENT, followEnergyLink);
+    return () => window.removeEventListener(ROUTE_ADOPTED_EVENT, followEnergyLink);
+  }, []);
+
   const todayStartMs = useMemo(() => startOfLocalDay(nowMs), [nowMs]);
 
-  const handleTabChange = (nextTab: EnergyTab) => {
-    setTab(nextTab);
+  const replaceEnergyHash = (nextTab: EnergyTab, nextSource: CostsSource) => {
     const targetWindow = getAccessibleHistoryWindow();
     if (!targetWindow) return;
     try {
-      // replaceState fires no hashchange/popstate, and Dashboard's own hash poll still sees kind
-      // 'energy' either way — no isUpdatingHashRef guard dance needed here (contrast Dashboard's
-      // own history helpers, which do need it to avoid reacting to their own writes).
-      replaceHistoryState(targetWindow, {}, buildHistoryUrlWithHash(targetWindow, energyHash(nextTab)));
+      const hash = energyHash(nextTab, nextSource);
+      replaceHistoryState(targetWindow, {}, buildHistoryUrlWithHash(targetWindow, hash));
+      // The parent also polls the iframe URL. Acknowledge our own tab change before it can
+      // mistake a local tab or cost-source change for an incoming link.
+      onTabHashWritten?.(hash);
     } catch (err) {
       console.debug('Failed to replace energy tab history:', err);
     }
+  };
+
+  const handleTabChange = (nextTab: EnergyTab) => {
+    setTab(nextTab);
+    replaceEnergyHash(nextTab, costsSource);
+  };
+
+  const handleCostsSourceChange = (source: CostsSource) => {
+    setCostsSource(source);
+    replaceEnergyHash('bill', source);
+  };
+
+  const handleCostsPeriodChange = (next: Period) => {
+    if (next === costsPeriod) return;
+    setCostsPeriod(next);
+    setCostsAnchor(null);
   };
 
   const handlePeriodChange = (nextPeriod: Period) => {
@@ -94,7 +123,7 @@ function EnergyPageView({ onClose }: EnergyPageProps) {
 
       <div className='energy-page-content'>
         <div className='energy-page-inner'>
-          {tab === 'live' && config && <LiveTab config={config} todayStartMs={todayStartMs} onOpenTab={handleTabChange} />}
+          {tab === 'live' && config && <LiveTab config={config} todayStartMs={todayStartMs} nowMs={nowMs} />}
 
           {tab === 'plan' && <PlanTab />}
 
@@ -123,14 +152,20 @@ function EnergyPageView({ onClose }: EnergyPageProps) {
             />
           )}
 
-          {tab === 'bill' && <BillTab nowMs={nowMs} todayStartMs={todayStartMs} />}
-
-          {tab === 'utilities' && (
+          {tab === 'bill' && (
             <LazyBoundary
               fallback={<div className='energy-chart-skeleton' aria-hidden='true' />}
-              error={<StatsState error='Could not load water and heat' onRetry={() => window.location.reload()} />}
+              error={<StatsState error='Could not load energy costs' onRetry={() => window.location.reload()} />}
             >
-              <UtilitiesTab nowMs={nowMs} todayStartMs={todayStartMs} />
+              <CostsTab
+                nowMs={nowMs}
+                period={costsPeriod}
+                anchor={costsAnchor}
+                source={costsSource}
+                onPeriodChange={handleCostsPeriodChange}
+                onAnchorChange={setCostsAnchor}
+                onSourceChange={handleCostsSourceChange}
+              />
             </LazyBoundary>
           )}
         </div>

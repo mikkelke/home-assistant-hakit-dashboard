@@ -1,7 +1,9 @@
 /** Hourly all-in price timeline for planning and relative bands. Pure. Unlike `buildPriceTimeline`
  * it keeps elapsed hours (bands rank whole days) and accepts free and negative prices. */
-import { PLAN_PRICE_RANGE_KR } from '../config/plan';
+import { HOME_TIME_ZONE, PLAN_PRICE_RANGE_KR } from '../config/plan';
 import type { RawTodayPoint } from './assemble';
+import { formatHomeClock, nextHomeDayStartMs } from './homeTime';
+import type { StatisticValue } from './types';
 
 const HOUR_MS = 3_600_000;
 
@@ -39,4 +41,29 @@ export function buildHourlyPrices(
   if (tomorrowValid) add(rawTomorrow, false);
   add(forecast, true);
   return Array.from(byMs.values()).sort((a, b) => a.ms - b.ms);
+}
+
+/** Recorder state is the recorded all-in hourly rate. Keep real zero and negative prices. */
+export function recordedDayPrices(rows: readonly StatisticValue[], dayStartMs: number): PricePointMs[] {
+  const endMs = nextHomeDayStartMs(dayStartMs);
+  const byMs = new Map<number, PricePointMs>();
+  for (const { start, state } of rows) {
+    if (start < dayStartMs || start >= endMs || start % HOUR_MS !== 0 || !isPlanPrice(state)) continue;
+    byMs.set(start, { ms: start, price: state });
+  }
+  return [...byMs.values()].sort((a, b) => a.ms - b.ms);
+}
+
+const offsetFormatter = new Intl.DateTimeFormat('en-GB', { timeZone: HOME_TIME_ZONE, timeZoneName: 'shortOffset' });
+const offsetLabel = (ms: number) => offsetFormatter.formatToParts(ms).find(part => part.type === 'timeZoneName')?.value ?? '';
+
+/** Local hour bounds with explicit offsets when the hour repeats or skips at a DST transition. */
+export function formatPriceHourRange(ms: number): string {
+  const endMs = ms + HOUR_MS;
+  const start = formatHomeClock(ms);
+  const end = formatHomeClock(endMs);
+  const offset = offsetLabel(ms);
+  const endOffset = offsetLabel(endMs);
+  if (offset !== endOffset) return `${start} ${offset}–${end} ${endOffset}`;
+  return formatHomeClock(ms - HOUR_MS) === start ? `${start}–${end} ${offset}` : `${start}–${end}`;
 }

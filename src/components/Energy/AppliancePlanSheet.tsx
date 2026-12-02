@@ -3,7 +3,7 @@ import { Icon } from '@iconify/react';
 import { DONE_BY_HOURS, type DoneByHour } from '../../config/plan';
 import { assembleAppliancePlan, planLabel, type AppliancePlan } from '../../energy/appliancePlan';
 import { formatHomeClock } from '../../energy/homeTime';
-import { durationLabel, krValue, pressChips, programmeLabel, programmeLabelInferred } from '../../energy/planView';
+import { durationLabel, krValue, pressChips, programmeLabel, programmeLabelInferred, scheduleTime } from '../../energy/planView';
 import type { PricePointMs } from '../../energy/priceTimeline';
 import { costCurve } from '../../energy/startPlan';
 import { ApplianceSheet } from '../Appliance';
@@ -56,10 +56,10 @@ export function AppliancePlanSheet({ appliance, timeline, nowMs, onToggleDryer, 
   if (!programme || !priced) return null;
 
   const choice = plan?.plan ?? null;
-  const chips = choice ? pressChips(choice, formatHomeClock) : null;
+  const chips = choice ? pressChips(choice, formatHomeClock, nowMs) : null;
   const pressLater = plan != null && plan.pressFromMs > nowMs + 60_000;
   const showPlanTile = choice != null && choice.kind !== 'now';
-  const doneByLabel = DONE_BY_OPTIONS.find(o => o.value === doneBy)?.label ?? '';
+  const doneByLabel = doneByMs == null ? null : scheduleTime(doneByMs, nowMs);
 
   return (
     <ApplianceSheet
@@ -111,7 +111,7 @@ export function AppliancePlanSheet({ appliance, timeline, nowMs, onToggleDryer, 
           <div className='plan-chips'>
             <span className='plan-chip plan-chip--sky'>
               {run.status === 'paused' ? 'paused' : 'running'}
-              {run.etaMs != null && ` · done ${formatHomeClock(run.etaMs)}`}
+              {run.etaMs != null && ` · done ${scheduleTime(run.etaMs, nowMs)}`}
             </span>
             {!plan && <span className='plan-chip plan-chip--ghost'>next run once it is done</span>}
           </div>
@@ -120,46 +120,45 @@ export function AppliancePlanSheet({ appliance, timeline, nowMs, onToggleDryer, 
         {plan && (
           <div className='plan-cmp'>
             <div className={`plan-cmp-t ${showPlanTile ? '' : 'plan-cmp-t--best'}`}>
-              <span className='plan-k'>{pressLater ? `Start ${formatHomeClock(plan.pressFromMs)}` : 'Start now'}</span>
+              <span className='plan-k'>{pressLater ? `Start ${scheduleTime(plan.pressFromMs, nowMs)}` : 'Start now'}</span>
               <span className='plan-cmp-v'>
                 {plan.noDelay ? krValue(plan.noDelay.kr) : '—'}
                 <small> kr</small>
               </span>
               {priced.completionMin != null && (
-                <span className='plan-cmp-s'>done {formatHomeClock(plan.pressFromMs + priced.completionMin * 60_000)}</span>
+                <span className='plan-cmp-s'>Done {scheduleTime(plan.pressFromMs + priced.completionMin * 60_000, nowMs)}</span>
               )}
             </div>
             {showPlanTile && choice && (
               <>
                 <Icon icon='mdi:chevron-right' className='plan-dim' aria-hidden='true' />
                 <div className={`plan-cmp-t ${plan.savingKr != null ? 'plan-cmp-t--best' : ''}`}>
-                  <span className='plan-k'>{formatHomeClock(choice.startMs)}</span>
+                  <span className='plan-k'>Start {scheduleTime(choice.startMs, nowMs)}</span>
                   <span className={`plan-cmp-v ${plan.savingKr != null ? 'band--cheap plan-cmp-v--band' : ''}`}>
                     {krValue(choice.costKr)}
                     <small> kr{choice.estimated ? ' est.' : ''}</small>
                   </span>
-                  <span className='plan-cmp-s'>
-                    {chips?.knob ? (
-                      <>
-                        <Icon icon='mdi:knob' aria-hidden='true' />
-                        {chips.knob}
-                      </>
-                    ) : (
-                      choice.doneMs != null && `done ${formatHomeClock(choice.doneMs)}`
-                    )}
-                  </span>
+                  {choice.doneMs != null && <span className='plan-cmp-s'>Done {scheduleTime(choice.doneMs, nowMs)}</span>}
                 </div>
               </>
             )}
           </div>
         )}
 
-        {chips?.press && (
+        {(chips?.knob || chips?.press) && (
           <div className='plan-chips'>
-            <span className='plan-chip plan-chip--sky'>
-              <Icon icon='mdi:gesture-tap' aria-hidden='true' />
-              {chips.press}
-            </span>
+            {chips.knob && (
+              <span className='plan-chip plan-chip--sky'>
+                <Icon icon='mdi:knob' aria-hidden='true' />
+                {chips.knob}
+              </span>
+            )}
+            {chips.press && (
+              <span className='plan-chip plan-chip--ghost'>
+                <Icon icon='mdi:gesture-tap' aria-hidden='true' />
+                {chips.press}
+              </span>
+            )}
           </div>
         )}
         {plan?.doneByMissed && (
@@ -181,8 +180,8 @@ export function AppliancePlanSheet({ appliance, timeline, nowMs, onToggleDryer, 
               <CostByStartChart
                 curve={curve}
                 plan={choice}
-                startLabel={pressLater ? formatHomeClock(plan.pressFromMs) : 'now'}
-                doneByLabel={doneBy == null ? null : doneByLabel}
+                startLabel={pressLater ? scheduleTime(plan.pressFromMs, nowMs) : 'now'}
+                doneByLabel={doneByLabel}
               />
             </div>
           </>
@@ -190,7 +189,7 @@ export function AppliancePlanSheet({ appliance, timeline, nowMs, onToggleDryer, 
 
         {run.status !== 'paused' && (
           <div className='plan-row-head plan-row-head--in'>
-            <span>Done by</span>
+            <span>Done by{doneByLabel && ` ${doneByLabel}`}</span>
             {priced.completionMin == null ? (
               <span className='plan-chip plan-chip--ghost'>finish time unknown</span>
             ) : (

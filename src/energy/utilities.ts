@@ -7,7 +7,7 @@
  * a statistics request's end up to the end of its bucket and cannot cut a month bucket short, so rows
  * are cut here, and a year view reads its unfinished month by day. */
 import { UTILITY_METERS, UTILITY_YEAR_START_MONTH, type UtilityKind } from '../config/utilities';
-import { homeMonthStartMs, homeWallTime, homeWallTimeToMs, nextHomeDayStartMs } from './homeTime';
+import { homeDayStartMs, homeMonthStartMs, homeWallTime, homeWallTimeToMs, nextHomeDayStartMs } from './homeTime';
 import { HOME_CALENDAR, type PeriodCalendar } from './period';
 import type { Period, StatisticsResponse } from './types';
 
@@ -28,14 +28,19 @@ export function yearEarlier(period: Period, ms: number): number {
   return period === 'week' ? homeWallTimeToMs(year, month, day - 364) : homeWallTimeToMs(year - 1, month, day);
 }
 
+function utilityDateMs(value: unknown): number | null {
+  const match = typeof value === 'string' ? /^(\d{4})-(\d{2})-(\d{2})/.exec(value) : null;
+  return match ? homeWallTimeToMs(Number(match[1]), Number(match[2]), Number(match[3])) : null;
+}
+
 /** Where every meter's data has arrived: the start of the day after the earliest `reading_date`
  * (YYYY-MM-DD). Null when no meter has one. */
 export function utilityDataEndMs(readingDates: readonly unknown[]): number | null {
   let endMs: number | null = null;
   for (const value of readingDates) {
-    const match = typeof value === 'string' ? /^(\d{4})-(\d{2})-(\d{2})/.exec(value) : null;
-    if (!match) continue;
-    const ms = homeWallTimeToMs(Number(match[1]), Number(match[2]), Number(match[3]) + 1);
+    const readingMs = utilityDateMs(value);
+    if (readingMs == null) continue;
+    const ms = nextHomeDayStartMs(readingMs);
     if (endMs == null || ms < endMs) endMs = ms;
   }
   return endMs;
@@ -44,19 +49,6 @@ export function utilityDataEndMs(readingDates: readonly unknown[]): number | nul
 /** Where a period's counted rows end: its own end, or the data end when that falls inside it. */
 export function periodDataEndMs(startMs: number, endMs: number, dataEndMs: number | null): number {
   return dataEndMs == null ? endMs : Math.min(endMs, Math.max(startMs, dataEndMs));
-}
-
-export interface UtilityPrice {
-  /** kr per unit. */
-  kr: number;
-  /** ista's estimate for the open period rather than a settled statement price. */
-  estimate: boolean;
-}
-
-/** A price sensor's state and `source` attribute; null unless the state is a number. */
-export function utilityPrice(state: unknown, source: unknown): UtilityPrice | null {
-  const kr = typeof state === 'string' && state.trim() !== '' ? Number(state) : NaN;
-  return Number.isFinite(kr) ? { kr, estimate: source === 'estimate' } : null;
 }
 
 export interface UtilityStatIds {
@@ -109,6 +101,8 @@ export interface UtilityUsage {
   bars: UtilityBar[];
   amount: number;
   kr: number | null;
+  /** The returned readings and tariff rows cover the whole requested span to the data cutoff. */
+  costComplete: boolean;
 }
 
 export interface UtilityView {
@@ -138,11 +132,14 @@ export function assembleUtilityView(
     const meterIds = ids[kind];
     if (!meterIds) continue;
     const bars = new Map<number, UtilityBar>();
-    const add = (statId: string | null, key: 'amount' | 'kr') => {
+    const amountRows = new Map<number, number>();
+    const costRows = new Map<number, number>();
+    const add = (statId: string | null, key: 'amount' | 'kr', ranges: Map<number, number>) => {
       if (!statId) return;
       for (const response of responses) {
         for (const row of response[statId] ?? []) {
           if (row.change == null || row.start < startMs || row.end > dataEndMs) continue;
+          ranges.set(row.start, row.end);
           const barStartMs = period === 'year' ? homeMonthStartMs(row.start) : row.start;
           let bar = bars.get(barStartMs);
           if (!bar) {
@@ -155,17 +152,131 @@ export function assembleUtilityView(
         }
       }
     };
-    add(meterIds.amount, 'amount');
-    add(meterIds.cost, 'kr');
+    add(meterIds.amount, 'amount', amountRows);
+    add(meterIds.cost, 'kr', costRows);
+    let coveredThrough = startMs;
+    for (const [start, end] of [...amountRows].sort(([a], [b]) => a - b)) {
+      if (start !== coveredThrough || costRows.get(start) !== end) break;
+      coveredThrough = end;
+    }
     const sorted = [...bars.values()].sort((a, b) => a.startMs - b.startMs);
     meters.push({
       kind,
       bars: sorted,
       amount: sorted.reduce((sum, bar) => sum + bar.amount, 0),
       kr: knownSum(sorted.map(bar => bar.kr)),
+      costComplete: coveredThrough > startMs && coveredThrough === dataEndMs,
     });
   }
   return { period, startMs, endMs, dataEndMs, meters, kr: knownSum(meters.map(meter => meter.kr)) };
+}
+
+export interface UtilityDailyBasis {
+  dataEndMs: number;
+  /** Complete daily water and heat costs, newest first. */
+  days: number[];
+}
+
+/** Use only dates with a valid daily cost for each of the three meters. */
+export function utilityDailyBasis(view: UtilityView): UtilityDailyBasis | null {
+  const byMeter = UTILITY_METERS.map(
+    ({ kind }) => new Map(view.meters.find(meter => meter.kind === kind)?.bars.map(bar => [bar.startMs, bar.kr]))
+  );
+  const complete = [...byMeter[0].keys()]
+    .sort((a, b) => b - a)
+    .flatMap(start => {
+      const costs = byMeter.map(meter => meter.get(start));
+      if (costs.some(cost => cost == null || !Number.isFinite(cost) || cost < 0)) return [];
+      return [{ start, kr: costs.reduce<number>((total, cost) => total + (cost ?? 0), 0) }];
+    });
+  if (!complete.length) return null;
+  return { dataEndMs: nextHomeDayStartMs(complete[0].start), days: complete.slice(0, 14).map(day => day.kr) };
+}
+
+/** Extend complete recorded costs to the end of today or to the period end, whichever comes first. */
+export function utilityTailEstimate(
+  view: UtilityView | null,
+  baseline: UtilityDailyBasis | null,
+  dataEndMs: number | null,
+  nowMs: number
+): { kr: number; days: number; sampleDays: number } | null {
+  if (!view || !baseline || dataEndMs == null || baseline.days.length < 7 || baseline.dataEndMs < dataEndMs) return null;
+  const todayEnd = nextHomeDayStartMs(homeDayStartMs(nowMs));
+  const { year, month, day } = homeWallTime(todayEnd);
+  if (dataEndMs < homeWallTimeToMs(year, month, day - 21)) return null;
+  const start = Math.max(view.startMs, dataEndMs);
+  const end = Math.min(view.endMs, todayEnd);
+  if (end <= start || (view.startMs < dataEndMs && !utilityCostsComplete(view))) return null;
+  let days = 0;
+  for (let day = start; day < end; day = nextHomeDayStartMs(day)) days++;
+  const dailyKr = baseline.days.reduce((sum, cost) => sum + cost, 0) / baseline.days.length;
+  return { kr: (view.kr ?? 0) + dailyKr * days, days, sampleDays: baseline.days.length };
+}
+
+/** Whether all three source costs include every bucket through the selected range's data cutoff. */
+export function utilityCostsComplete(view: UtilityView): boolean {
+  return view.meters.length === UTILITY_METERS.length && view.meters.every(meter => meter.costComplete);
+}
+
+export interface UtilityTariff {
+  source: 'estimate' | 'settled';
+  startMs: number | null;
+  endMs: number | null;
+}
+
+export function utilityTariff(attributes: Record<string, unknown> | undefined): UtilityTariff | null {
+  const source = attributes?.source;
+  if (source !== 'estimate' && source !== 'settled') return null;
+  const endDay = utilityDateMs(attributes?.period_end);
+  return {
+    source,
+    startMs: utilityDateMs(attributes?.period_start),
+    endMs: endDay == null ? null : nextHomeDayStartMs(endDay),
+  };
+}
+
+export interface UtilityRate {
+  /** kr per unit. */
+  kr: number;
+  /** The provenance attached to this exact reading. */
+  tariff: UtilityTariff | null;
+  recorded: boolean;
+}
+
+export function utilityRate(state: unknown, attributes: Record<string, unknown> | undefined, recorded: boolean): UtilityRate | null {
+  const kr = typeof state === 'string' && state.trim() !== '' ? Number(state) : NaN;
+  return Number.isFinite(kr) ? { kr, tariff: utilityTariff(attributes), recorded } : null;
+}
+
+/** Form the status from tariff records, independently of any estimated usage days.
+ * The newest daily sample also priced the lagging days, when a tail estimate is shown. */
+export function utilityEstimateBasis(
+  view: UtilityView | null,
+  tariffs: readonly (UtilityTariff | null)[],
+  sampleEndMs: number | null = null
+): 'estimated' | 'possible' | 'unavailable' | null {
+  if (!view) return null;
+  let possible = false;
+  let unavailable = false;
+  for (const [index, { kind }] of UTILITY_METERS.entries()) {
+    const bars = view.meters.find(meter => meter.kind === kind)?.bars ?? [];
+    const costEndMs = bars.reduce(
+      (end, bar) => (bar.kr == null ? end : Math.max(end, Math.min(bar.endMs, view.dataEndMs))),
+      sampleEndMs ?? 0
+    );
+    if (!costEndMs) continue;
+    const tariff = tariffs[index];
+    if (!tariff) {
+      unavailable = true;
+    } else if (tariff.source === 'settled' && tariff.endMs != null && tariff.endMs < costEndMs) {
+      // ista keeps using the latest statement's tariff after its actual period when no new price is set.
+      return 'estimated';
+    } else if (tariff.source === 'estimate') {
+      if (tariff.startMs == null) possible = true;
+      else if (costEndMs > tariff.startMs) return 'estimated';
+    }
+  }
+  return possible ? 'possible' : unavailable ? 'unavailable' : null;
 }
 
 function knownSum(values: readonly (number | null)[]): number | null {
@@ -184,12 +295,12 @@ function coversStart(view: UtilityView, meters: readonly UtilityUsage[]): boolea
 export function utilityTotal(view: UtilityView | null, kind: UtilityKind, unit: 'amount' | 'kr'): number | null {
   const meter = view?.meters.find(candidate => candidate.kind === kind);
   if (!view || !meter || !coversStart(view, [meter])) return null;
-  return unit === 'kr' ? meter.kr : meter.amount;
+  return unit === 'kr' ? (meter.costComplete ? meter.kr : null) : meter.amount;
 }
 
 /** Every meter's kroner over `view` as a basis for comparison; null without one. */
 export function utilityKr(view: UtilityView | null): number | null {
-  return view && coversStart(view, view.meters) ? view.kr : null;
+  return view && utilityCostsComplete(view) ? view.kr : null;
 }
 
 /** Whole-percent change from `before` to `now`; null without a positive basis. */

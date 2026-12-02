@@ -40,6 +40,44 @@
   overflow: visible;
 }
 
+/* Electricity prices */
+@media (max-width: 359px) {
+  .plan-price-hero {
+    flex-wrap: wrap;
+  }
+
+  .plan-price-hero .plan-hero-side {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+
+
+.plan-price-curve {
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.plan-price-selected {
+  fill: none;
+  stroke: var(--text-1);
+  stroke-width: 1;
+}
+
+.plan-price-reading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  justify-content: space-between;
+  padding: 6px 4px 4px;
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+}
+
+.plan-price-reading strong {
+  color: var(--text-1);
+}
+
 /* Chips */
 .plan-chips {
   display: flex;
@@ -322,10 +360,6 @@ button.plan-approw:active,
   color: #a1a1aa;
 }
 
-.plan-aprice s {
-  text-decoration-thickness: 1.5px;
-}
-
 .plan-aprice small {
   font-size: var(--fs-caption);
 }
@@ -576,4 +610,8 @@ button.plan-approw:active,
   button.plan-approw {
     transition: none;
   }
+}
+
+.plan-price-today {
+  min-height: 44px;
 }

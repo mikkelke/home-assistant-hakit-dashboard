@@ -1,44 +1,131 @@
 import { useMemo, useState } from 'react';
 import { Icon } from '@iconify/react';
-import type { PlanApplianceKey } from '../../config/plan';
+import { HOME_TIME_ZONE, type PlanApplianceKey } from '../../config/plan';
+import { homeDayStartMs, nextHomeDayStartMs } from '../../energy/homeTime';
+import { HOME_CALENDAR, hoursInRange } from '../../energy/period';
 import { assignPriceBands, PRICE_BAND_LABEL, PRICE_BANDS } from '../../energy/priceBands';
 import { useAppliancePlans } from '../../energy/useAppliancePlans';
+import { useRecordedDayPrices } from '../../energy/useRecordedDayPrices';
 import { krValue } from '../../energy/planView';
 import { AppliancePlanSheet } from './AppliancePlanSheet';
 import { CheapestHero } from './CheapestHero';
 import { PriceCurve48 } from './PriceCurve48';
 import { RunLaterCard } from './RunLaterCard';
+import { StatsState } from './StatsState';
 import { WeekAhead } from './WeekAhead';
+import './PeriodPicker.css';
 import './PlanTab.css';
 
-/** Tab "Plan": when to run things. The cheapest 3 hours ahead, today's and tomorrow's prices in
- * relative bands, start advice per appliance from its measured run profile, and the week ahead.
- * Reads live entities only; no recorder or history calls. */
+const dayLabel = new Intl.DateTimeFormat('en-GB', {
+  timeZone: HOME_TIME_ZONE,
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
+
+/** Start advice per appliance, today's and tomorrow's prices, and the week ahead. */
 export function PlanTab() {
   const { nowMs, timeline, cheapest, tomorrowValid, peakHours, profilesError, appliances, setWithDryer } = useAppliancePlans();
   const banded = useMemo(() => assignPriceBands(timeline), [timeline]);
   const [openKey, setOpenKey] = useState<PlanApplianceKey | null>(null);
   const [showBandInfo, setShowBandInfo] = useState(false);
+  const [selectedDay, setSelectedDay] = useState<number | null>(null);
+  const today = homeDayStartMs(nowMs);
+  const dayStart = selectedDay ?? today;
+  const recordedDay = selectedDay != null ? { startMs: selectedDay, label: dayLabel.format(selectedDay) } : undefined;
+  const history = useRecordedDayPrices(selectedDay);
+  const recordedHourCount = hoursInRange(dayStart, nextHomeDayStartMs(dayStart));
+  const recordedBands = useMemo(() => (history.points ? assignPriceBands(history.points) : []), [history.points]);
+  const hasLivePrices = timeline.length > 0;
+  const stepDay = (delta: -1 | 1) => {
+    const next = HOME_CALENDAR.step('day', dayStart, delta);
+    setSelectedDay(next >= today ? null : next);
+  };
 
-  const totalSavingKr = appliances.reduce((sum, a) => sum + (a.run.status === 'idle' ? (a.plan?.savingKr ?? 0) : 0), 0);
+  const savings = appliances.flatMap(a => (a.run.status === 'idle' && a.plan?.savingKr != null ? [a.plan.savingKr] : []));
   const open = appliances.find(a => a.config.key === openKey) ?? null;
-
-  if (timeline.length === 0) {
-    return (
-      <div className='plan-empty'>
-        <Icon icon='mdi:flash-off-outline' aria-hidden='true' />
-        <span>No electricity prices right now</span>
-      </div>
-    );
-  }
 
   return (
     <div className='plan-tab'>
-      <CheapestHero cheapest={cheapest} banded={banded} nowMs={nowMs} tomorrowValid={tomorrowValid} />
+      {hasLivePrices && (
+        <>
+          <div className='plan-row-head'>
+            <span>When to run</span>
+            {savings.length > 1 && (
+              <span className='plan-chip band--cheap plan-chip--band'>
+                Save {krValue(savings.reduce((sum, saving) => sum + saving, 0))} kr total
+              </span>
+            )}
+            {profilesError && (
+              <span className='plan-chip plan-chip--ghost'>
+                <Icon icon='mdi:chart-timeline-variant' aria-hidden='true' />
+                no run profiles
+              </span>
+            )}
+          </div>
+          <div className='plan-stack'>
+            {appliances
+              .filter(appliance => appliance.config.planned)
+              .map(appliance => (
+                <RunLaterCard
+                  key={appliance.config.key}
+                  appliance={appliance}
+                  nowMs={nowMs}
+                  onOpen={() => setOpenKey(appliance.config.key)}
+                  onToggleDryer={() => setWithDryer(!appliance.withDryer)}
+                />
+              ))}
+          </div>
+        </>
+      )}
 
-      <div className='plan-card plan-card--chart'>
-        <PriceCurve48 banded={banded} nowMs={nowMs} cheapest={cheapest} peakHours={peakHours} />
+      <div className='plan-row-head'>
+        <span>Electricity prices</span>
+        {recordedDay && (
+          <button
+            type='button'
+            className='plan-chip plan-chip--ghost plan-chip--button plan-price-today'
+            onClick={() => setSelectedDay(null)}
+          >
+            Today
+          </button>
+        )}
       </div>
+      <div className='period-picker-nav' role='group' aria-label='Electricity price date'>
+        <button type='button' className='period-picker-nav-btn' aria-label='Previous day' onClick={() => stepDay(-1)}>
+          <Icon icon='mdi:chevron-left' aria-hidden='true' />
+        </button>
+        <span className='period-picker-label' aria-live='polite'>
+          {recordedDay?.label ?? 'Today'}
+        </span>
+        <button type='button' className='period-picker-nav-btn' aria-label='Next day' disabled={!recordedDay} onClick={() => stepDay(1)}>
+          <Icon icon='mdi:chevron-right' aria-hidden='true' />
+        </button>
+      </div>
+
+      {!recordedDay && hasLivePrices && <CheapestHero cheapest={cheapest} banded={banded} nowMs={nowMs} tomorrowValid={tomorrowValid} />}
+
+      <div className='plan-card plan-card--chart' aria-busy={recordedDay != null && history.loading}>
+        {recordedDay ? (
+          history.loading || history.error ? (
+            <StatsState error={history.error} onRetry={history.reload} />
+          ) : recordedBands.length > 0 ? (
+            <PriceCurve48 key={dayStart} banded={recordedBands} nowMs={nowMs} cheapest={null} peakHours={null} recordedDay={recordedDay} />
+          ) : (
+            <p className='plan-empty'>{history.unavailable ? 'Price history is unavailable.' : 'No recorded prices for this day.'}</p>
+          )
+        ) : hasLivePrices ? (
+          <PriceCurve48 key='live' banded={banded} nowMs={nowMs} cheapest={cheapest} peakHours={peakHours} />
+        ) : (
+          <p className='plan-empty'>No electricity prices right now.</p>
+        )}
+      </div>
+      {recordedDay && recordedBands.length > 0 && recordedBands.length < recordedHourCount && (
+        <p className='plan-note'>
+          Recorded prices for {recordedBands.length} of {recordedHourCount} hours.
+        </p>
+      )}
 
       <div className='plan-chips plan-legend'>
         <span className='plan-chip plan-chip--tiny plan-chip--strip'>
@@ -56,35 +143,12 @@ export function PlanTab() {
           onClick={() => setShowBandInfo(value => !value)}
         >
           <Icon icon='mdi:information-outline' aria-hidden='true' />
-          quarters
+          Price bands
         </button>
       </div>
-      {showBandInfo && <p className='plan-note'>Each day's hours ranked into quarters. Hatched hours are forecast.</p>}
+      {showBandInfo && <p className='plan-note'>Colours rank prices within each day.{!recordedDay && ' Hatched bars are forecasts.'}</p>}
 
-      <div className='plan-row-head'>
-        <span>Run later</span>
-        {totalSavingKr > 0 && <span className='plan-chip band--cheap plan-chip--band'>save {krValue(totalSavingKr)} kr</span>}
-        {profilesError && (
-          <span className='plan-chip plan-chip--ghost'>
-            <Icon icon='mdi:chart-timeline-variant' aria-hidden='true' />
-            no run profiles
-          </span>
-        )}
-      </div>
-      <div className='plan-stack'>
-        {appliances
-          .filter(appliance => appliance.config.planned)
-          .map(appliance => (
-            <RunLaterCard
-              key={appliance.config.key}
-              appliance={appliance}
-              onOpen={() => setOpenKey(appliance.config.key)}
-              onToggleDryer={() => setWithDryer(!appliance.withDryer)}
-            />
-          ))}
-      </div>
-
-      <WeekAhead timeline={timeline} nowMs={nowMs} />
+      {!recordedDay && <WeekAhead timeline={timeline} nowMs={nowMs} />}
 
       {open && open.programme && (
         <AppliancePlanSheet

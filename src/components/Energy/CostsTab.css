@@ -1,0 +1,71 @@
+.costs-sources {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.costs-source {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px;
+  text-align: left;
+  font: inherit;
+  color: var(--text-1);
+  background: var(--surface-card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-tile);
+  cursor: pointer;
+}
+
+.costs-source--selected {
+  border-color: var(--accent-sky);
+}
+
+.costs-source-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: var(--fs-body);
+}
+
+.costs-source-name svg {
+  color: var(--accent-sky);
+}
+
+.costs-source-value {
+  font-size: var(--fs-heading);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.costs-source-note {
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+
+.costs-details:not([hidden]) {
+  display: contents;
+}
+
+.costs-history-month {
+  cursor: pointer;
+  outline: none;
+}
+
+.costs-history-hit {
+  fill: transparent;
+}
+
+.costs-history-month:focus-visible .costs-history-hit,
+.costs-history-month[aria-pressed='true'] .costs-history-hit {
+  stroke: var(--accent-sky);
+  stroke-width: 1;
+}
+
+.costs-history-detail {
+  min-height: 32px;
+}

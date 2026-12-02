@@ -2,6 +2,7 @@ import { lazy, useMemo, useState } from 'react';
 import { Icon } from '@iconify/react';
 import { PLAN_APPLIANCES } from '../../config/plan';
 import { useEnergyConfig, useEnergyDevices, useEnergyView, type Period } from '../../energy';
+import { periodDateLabel } from '../../energy/period';
 import { krValue } from '../../energy/planView';
 import { groupRooms, type RoomUsage } from '../../energy/roomsView';
 import { useLivePower } from '../../energy/useLivePower';
@@ -30,8 +31,6 @@ const METRICS: Array<{ value: Metric; label: string }> = [
   { value: 'kr', label: 'kr' },
   { value: 'w', label: 'W' },
 ];
-
-const PERIOD_WORD: Record<Period, string> = { day: 'today', week: 'this week', month: 'this month', year: 'this year' };
 
 function metricOf(room: { kWh: number | null; costKr: number | null; watts: number | null }, metric: Metric): number {
   return (metric === 'kwh' ? room.kWh : metric === 'kr' ? room.costKr : room.watts) ?? 0;
@@ -80,6 +79,7 @@ export function RoomsTab({ period, anchorStartMs, todayStartMs, nextStepDisabled
   const biggest = rooms[0] ?? null;
   const gridKWh = data?.totals.kWh ?? 0;
   const trackedPct = devicesState.data && gridKWh > 0 ? Math.round(Math.min(1, devicesState.data.totalTrackedKWh / gridKWh) * 100) : null;
+  const selectedPeriodLabel = periodDateLabel(period, anchorStartMs);
   const open = rooms.find(room => room.key === openKey) ?? null;
 
   const handlePeriodChange = (next: Period) => {
@@ -100,6 +100,7 @@ export function RoomsTab({ period, anchorStartMs, todayStartMs, nextStepDisabled
         onPeriodChange={handlePeriodChange}
         onStep={handleStep}
         nextStepDisabled={nextStepDisabled}
+        label={nextStepDisabled ? undefined : selectedPeriodLabel}
         onForceReload={() => {
           viewForceReload();
           devicesState.forceReload();
@@ -116,7 +117,7 @@ export function RoomsTab({ period, anchorStartMs, todayStartMs, nextStepDisabled
         <div className='plan-hero'>
           <div className='plan-hero-main'>
             <span className='plan-hero-label'>
-              Biggest {metric === 'w' ? 'right now' : PERIOD_WORD[period]}
+              {metric === 'w' ? 'Highest draw now' : metric === 'kr' ? 'Highest cost' : 'Most energy used'}
               {devicesState.refreshing && <i className='ev-live-dot ev-updating' aria-label='updating' />}
             </span>
             <span className='plan-hero-num ev-hero-name'>{biggest ? biggest.name : '—'}</span>
@@ -199,6 +200,7 @@ export function RoomsTab({ period, anchorStartMs, todayStartMs, nextStepDisabled
             period={period}
             anchorStartMs={anchorStartMs}
             rangeEndMs={data.endMs}
+            periodLabel={selectedPeriodLabel}
             powerByStatId={powerByStatId}
             onClose={() => setOpenKey(null)}
           />
@@ -219,7 +221,7 @@ function RoomRowBody({ room, metric, max, untracked }: { room: RoomUsage; metric
         <span className='ev-rname'>{room.name}</span>
         <span className='ev-rsub'>
           {room.watts != null && (
-            <span className={`plan-chip plan-chip--tiny ${room.running ? 'plan-chip--sky' : 'plan-chip--ghost'}`}>{w(room.watts)}</span>
+            <span className={`plan-chip plan-chip--tiny ${room.running ? 'plan-chip--sky' : 'plan-chip--ghost'}`}>{w(room.watts)} now</span>
           )}
           {room.top && room.top.name !== room.name && (
             <span className='plan-chip plan-chip--tiny plan-chip--ghost ev-chip-fit'>

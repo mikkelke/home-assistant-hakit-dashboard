@@ -23,7 +23,7 @@ export function CheapestHero({ cheapest, banded, nowMs, tomorrowValid }: Cheapes
       : null;
 
   return (
-    <div className='plan-hero'>
+    <div className='plan-hero plan-price-hero'>
       <div className='plan-hero-main'>
         <span className='plan-hero-label'>
           Cheapest {CHEAPEST_BLOCK_HOURS} h ahead{cheapest ? ` · ${relativeDayWord(cheapest.startMs, nowMs)}` : ''}
@@ -40,19 +40,19 @@ export function CheapestHero({ cheapest, banded, nowMs, tomorrowValid }: Cheapes
                 <Icon icon='mdi:trending-down' aria-hidden='true' />−{belowNowPct} %
               </span>
             )}
-            {cheapest.estimated && <span className='plan-chip plan-chip--ghost'>est.</span>}
+            {cheapest.estimated && <span className='plan-chip plan-chip--ghost'>Forecast</span>}
           </span>
         )}
       </div>
       <div className='plan-hero-side'>
         <span className={`plan-chip ${tomorrowValid ? 'plan-chip--sky' : 'plan-chip--ghost'}`}>
           <Icon icon={tomorrowValid ? 'mdi:check' : 'mdi:clock-outline'} aria-hidden='true' />
-          {tomorrowValid ? 'tomorrow' : 'tomorrow ~13:35'}
+          {tomorrowValid ? 'Tomorrow published' : 'Tomorrow due ~13:35'}
         </span>
         {nowPoint && (
           <span className={`plan-chip plan-chip--band band--${nowPoint.band}`}>
             <i className='plan-dot' />
-            now {krValue(nowPoint.price)}
+            now {krValue(nowPoint.price)} kr/kWh
           </span>
         )}
       </div>

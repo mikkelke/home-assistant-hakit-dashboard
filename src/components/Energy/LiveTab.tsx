@@ -1,24 +1,25 @@
 import { useMemo, useState } from 'react';
 import { Icon } from '@iconify/react';
+import { PRICE_FORECAST_ENTITY_ID } from '../../config/energy';
 import { PLAN_APPLIANCES } from '../../config/plan';
 import { useEnergyView, type EnergyConfig } from '../../energy';
-import { planLabel, type AppliancePlan } from '../../energy/appliancePlan';
+import { readApplianceRun } from '../../energy/applianceRun';
 import { formatHomeClock } from '../../energy/homeTime';
-import { krValue, peakWindows, pressChips, relativeDayWord } from '../../energy/planView';
-import { assignPriceBands, bandAt, PRICE_BAND_LABEL } from '../../energy/priceBands';
+import { krValue, peakHoursFromTariffs, peakWindows } from '../../energy/planView';
+import { assignPriceBands, PRICE_BAND_LABEL } from '../../energy/priceBands';
+import { buildHourlyPrices } from '../../energy/priceTimeline';
 import { flowNodes, groupRooms } from '../../energy/roomsView';
-import { useAppliancePlans } from '../../energy/useAppliancePlans';
+import { parseRawPoints } from '../../energy/useEnergyView';
 import { readWatts, useLivePower } from '../../energy/useLivePower';
 import { useRoomResolver } from '../../energy/useRoomResolver';
 import { useTrackedEntities } from '../../hooks/useTrackedEntities';
-import type { EnergyTab } from './energyTab';
 import { FlowDiagram } from './FlowDiagram';
 import './EnergyViews.css';
 
 interface LiveTabProps {
   config: EnergyConfig;
   todayStartMs: number;
-  onOpenTab: (tab: EnergyTab) => void;
+  nowMs: number;
 }
 
 const HOUR_MS = 3_600_000;
@@ -44,37 +45,46 @@ interface Tile {
   watts: number | null;
   room: string | null;
   chip: string | null;
-  running: boolean;
+  active: boolean;
 }
 
-/** Tab "Live": what the house draws right now and where it goes, the one thing worth doing about
- * the price, and what is running. Power and prices come from live entities; today's totals share
- * the Usage tab's day view. */
-export function LiveTab({ config, todayStartMs, onOpenTab }: LiveTabProps) {
+/** Current power flow, prices and active appliances. Daily totals share the Usage day view. */
+export function LiveTab({ config, todayStartMs, nowMs }: LiveTabProps) {
   const entities = useTrackedEntities();
-  const { data: today } = useEnergyView('day', todayStartMs);
-  const { nowMs, timeline, cheapest, peakHours, appliances } = useAppliancePlans();
+  const { data: today, priceAttrs } = useEnergyView('day', todayStartMs);
   const { gridW, live } = useLivePower(config);
   const { areaOf, areas } = useRoomResolver();
   const [showLegend, setShowLegend] = useState(false);
 
-  const banded = useMemo(() => assignPriceBands(timeline), [timeline]);
+  const forecast = entities[PRICE_FORECAST_ENTITY_ID]?.attributes.forecast;
+  const banded = useMemo(
+    () =>
+      assignPriceBands(buildHourlyPrices(priceAttrs.rawToday, priceAttrs.rawTomorrow, priceAttrs.tomorrowValid, parseRawPoints(forecast))),
+    [priceAttrs, forecast]
+  );
   const nowHour = Math.floor(nowMs / HOUR_MS) * HOUR_MS;
   const nowPoint = banded.find(point => point.ms === nowHour) ?? null;
 
-  const busy = appliances.filter(a => a.run.status !== 'idle');
-  const busyKey = busy.map(a => a.config.key).join(',');
+  const busy = useMemo(
+    () =>
+      PLAN_APPLIANCES.map(appliance => ({
+        appliance,
+        run: readApplianceRun(entities[appliance.stateEntityId], appliance.etaFormat, nowMs),
+      })).filter(({ run }) => run.status !== 'idle'),
+    [entities, nowMs]
+  );
   const runningAreas = useMemo(() => {
-    const keys = busyKey.split(',');
-    const areaKeys = PLAN_APPLIANCES.filter(a => keys.includes(a.key)).map(a => areaOf(a.powerEntityId));
+    const areaKeys = busy.map(({ appliance }) => areaOf(appliance.powerEntityId));
     return new Set(areaKeys.filter((key): key is string => key != null));
-  }, [busyKey, areaOf]);
+  }, [busy, areaOf]);
   const rooms = useMemo(
     () => groupRooms({ prefs: config.devices, areaOf, areas, devices: null, live, runningAreas }),
     [config.devices, areaOf, areas, live, runningAreas]
   );
   const nodes = useMemo(() => flowNodes(rooms.rooms, rooms.untracked.watts, gridW), [rooms, gridW]);
 
+  const tariffs = config.priceEntityId ? entities[config.priceEntityId]?.attributes.tariffs : undefined;
+  const peakHours = useMemo(() => peakHoursFromTariffs(tariffs), [tariffs]);
   const peak = peakWindows(nowMs, nowMs + 48 * HOUR_MS, peakHours)[0] ?? null;
   const peakChip = peak
     ? peak.startMs <= nowMs
@@ -83,23 +93,21 @@ export function LiveTab({ config, todayStartMs, onOpenTab }: LiveTabProps) {
     : null;
 
   const tiles = useMemo(() => {
-    const out: Tile[] = appliances
-      .filter(a => a.run.status !== 'idle')
-      .map(a => {
-        const attrs = entities[a.config.stateEntityId]?.attributes ?? {};
-        const programme = textAttr(attrs.programme_label) ?? textAttr(attrs.predicted_programme_label);
-        const status = a.run.status === 'paused' ? 'paused' : a.run.etaMs != null ? `done ${formatHomeClock(a.run.etaMs)}` : 'running';
-        const area = areaOf(a.config.powerEntityId);
-        return {
-          key: a.config.key,
-          icon: a.config.icon,
-          name: a.config.label,
-          watts: readWatts(entities[a.config.powerEntityId]),
-          room: area ? (areas[area]?.name ?? null) : null,
-          chip: programme ? `${programme} · ${status}` : status,
-          running: true,
-        };
-      });
+    const out: Tile[] = busy.map(({ appliance, run }) => {
+      const attrs = entities[appliance.stateEntityId]?.attributes ?? {};
+      const programme = textAttr(attrs.programme_label) ?? textAttr(attrs.predicted_programme_label);
+      const status = run.status === 'paused' ? 'paused' : run.etaMs != null ? `done ${formatHomeClock(run.etaMs)}` : 'running';
+      const area = areaOf(appliance.powerEntityId);
+      return {
+        key: appliance.key,
+        icon: appliance.icon,
+        name: appliance.label,
+        watts: readWatts(entities[appliance.powerEntityId]),
+        room: area ? (areas[area]?.name ?? null) : null,
+        chip: programme ? `${programme} · ${status}` : status,
+        active: true,
+      };
+    });
     const appliancePower = new Set(PLAN_APPLIANCES.map(a => a.powerEntityId));
     const byStatId = new Map(config.devices.map(device => [device.statId, device]));
     const draws = (live?.devices ?? [])
@@ -115,121 +123,62 @@ export function LiveTab({ config, todayStartMs, onOpenTab }: LiveTabProps) {
         watts: device.watts,
         room: area ? (areas[area]?.name ?? null) : null,
         chip: null,
-        running: false,
+        active: false,
       });
     }
     return out;
-  }, [appliances, entities, live, areaOf, areas, config.devices]);
-
-  const suggestion = bestSuggestion(appliances);
-  const cheapestPct =
-    cheapest && nowPoint && nowPoint.price > 0 && cheapest.avgPrice < nowPoint.price
-      ? Math.round(((nowPoint.price - cheapest.avgPrice) / nowPoint.price) * 100)
-      : null;
+  }, [busy, entities, live, areaOf, areas, config.devices]);
 
   return (
     <div className='plan-tab'>
-      <div className='plan-hero'>
-        <div className='plan-hero-main'>
-          <span className='plan-hero-num'>
-            {gridW != null ? Math.round(gridW).toLocaleString('da-DK') : '—'}
-            <small> W</small>
-          </span>
-          <span className='plan-chips'>
-            <span className='plan-chip plan-chip--sky'>
-              <i className='ev-live-dot' />
-              live
-            </span>
-            {nowPoint && (
-              <span className={`plan-chip plan-chip--band band--${nowPoint.band}`}>
-                <i className='plan-dot' />
-                {krValue(nowPoint.price)} kr · {PRICE_BAND_LABEL[nowPoint.band]}
-              </span>
-            )}
-          </span>
+      <div className='plan-card ev-live-metrics'>
+        <div className='ev-live-metric'>
+          <span className='plan-hero-label'>Power now</span>
+          <strong>
+            {gridW != null ? Math.round(gridW).toLocaleString('da-DK') : '—'} <small>W</small>
+          </strong>
         </div>
-        <div className='plan-hero-side'>
-          {today && (
-            <span className='plan-chip plan-chip--sky'>
-              <Icon icon='mdi:flash-outline' aria-hidden='true' />
-              {krValue(today.totals.kWh, 1)} kWh · {krValue(today.totals.costKr)} kr
+        <div className='ev-live-metric'>
+          <span className='plan-hero-label'>Price now</span>
+          <strong>
+            {nowPoint ? krValue(nowPoint.price) : '—'} <small>kr/kWh</small>
+          </strong>
+          {nowPoint && (
+            <span className={`ev-live-band band--${nowPoint.band}`}>
+              <i className='plan-dot' />
+              {PRICE_BAND_LABEL[nowPoint.band]}
             </span>
           )}
-          {peakChip && (
-            <span className='plan-chip plan-chip--ghost'>
-              <Icon icon='mdi:alert-outline' aria-hidden='true' />
-              {peakChip}
-            </span>
-          )}
+        </div>
+        <div className='ev-live-metric'>
+          <span className='plan-hero-label'>Today so far</span>
+          <strong>
+            {today ? krValue(today.totals.costKr) : '—'} <small>kr</small>
+          </strong>
+          {today && <span className='plan-k'>{krValue(today.totals.kWh, 1)} kWh</span>}
         </div>
       </div>
-
       <div className='plan-card plan-card--chart'>
         <FlowDiagram gridW={gridW} nodes={nodes} />
       </div>
-      <div className='plan-chips plan-legend'>
+      <div className='plan-row-head'>
         <button
           type='button'
-          className={`plan-chip plan-chip--tiny plan-chip--ghost plan-chip--button ${showLegend ? 'plan-chip--on' : ''}`}
+          className={`plan-chip plan-chip--tiny plan-chip--button plan-chip--ghost ${showLegend ? 'plan-chip--on' : ''}`}
           aria-expanded={showLegend}
           onClick={() => setShowLegend(value => !value)}
         >
-          <Icon icon='mdi:information-outline' aria-hidden='true' />W per room
+          <Icon icon='mdi:information-outline' aria-hidden='true' />
+          How to read it
         </button>
+        {peakChip && (
+          <span className='plan-chip plan-chip--tiny plan-chip--ghost'>
+            <Icon icon='mdi:alert-outline' aria-hidden='true' />
+            {peakChip}
+          </span>
+        )}
       </div>
       {showLegend && <p className='plan-note'>Line width is a room's share, dash speed its watts, a ring marks a running machine.</p>}
-
-      {(suggestion || cheapest) && (
-        <>
-          <div className='plan-row-head'>
-            <span>The house suggests</span>
-          </div>
-          <button type='button' className='plan-approw ev-suggest' onClick={() => onOpenTab('plan')}>
-            <span className='plan-atile ev-leaf'>
-              <Icon icon={suggestion ? suggestion.appliance.config.icon : 'mdi:leaf'} aria-hidden='true' />
-            </span>
-            <span className='plan-amid'>
-              {suggestion ? (
-                <>
-                  <span className='plan-aname'>
-                    {planLabel(suggestion.appliance)} · {suggestion.start}
-                  </span>
-                  <span className='plan-chips'>
-                    {suggestion.chips.map(chip => (
-                      <span key={chip} className='plan-chip plan-chip--tiny plan-chip--ghost'>
-                        {chip}
-                      </span>
-                    ))}
-                  </span>
-                </>
-              ) : (
-                cheapest && (
-                  <>
-                    <span className='plan-aname'>
-                      Cheapest 3 h · {formatHomeClock(cheapest.startMs)}–{formatHomeClock(cheapest.endMs)}
-                    </span>
-                    <span className='plan-chips'>
-                      <span className={`plan-chip plan-chip--tiny plan-chip--band band--${bandAt(banded, cheapest.startMs)}`}>
-                        <i className='plan-dot' />
-                        {krValue(cheapest.avgPrice)} kr/kWh
-                      </span>
-                      <span className='plan-chip plan-chip--tiny plan-chip--ghost'>{relativeDayWord(cheapest.startMs, nowMs)}</span>
-                      {cheapestPct != null && cheapestPct > 0 && (
-                        <span className='plan-chip plan-chip--tiny plan-chip--ghost'>−{cheapestPct} % vs now</span>
-                      )}
-                    </span>
-                  </>
-                )
-              )}
-            </span>
-            {suggestion ? (
-              <span className='plan-save'>−{krValue(suggestion.savingKr)}</span>
-            ) : (
-              <Icon icon='mdi:chevron-right' className='plan-dim plan-chev' aria-hidden='true' />
-            )}
-          </button>
-        </>
-      )}
 
       {tiles.length > 0 && (
         <>
@@ -237,60 +186,23 @@ export function LiveTab({ config, todayStartMs, onOpenTab }: LiveTabProps) {
             <span>Active now</span>
             {busy.length > 0 && <span className='plan-chip plan-chip--ghost'>{busy.length} running</span>}
           </div>
-          <div className='ev-grid2'>
-            {tiles.map(tile => {
-              const body = (
-                <>
-                  <span className='ev-tile-top'>
-                    <Icon icon={tile.icon} aria-hidden='true' />
-                    <b>{tile.watts != null ? `${Math.round(tile.watts).toLocaleString('da-DK')} W` : '—'}</b>
-                  </span>
-                  <span className='ev-tile-name'>{tile.name}</span>
-                  <span className='plan-chips'>
-                    {tile.room && <span className='plan-chip plan-chip--tiny plan-chip--ghost'>{tile.room}</span>}
-                    {tile.chip && <span className='plan-chip plan-chip--tiny plan-chip--sky'>{tile.chip}</span>}
-                  </span>
-                </>
-              );
-              return tile.running ? (
-                <button key={tile.key} type='button' className='ev-tile ev-tile--run' onClick={() => onOpenTab('plan')}>
-                  {body}
-                </button>
-              ) : (
-                <div key={tile.key} className='ev-tile'>
-                  {body}
-                </div>
-              );
-            })}
+          <div className='ev-grid2 ev-live-active'>
+            {tiles.map(tile => (
+              <div key={tile.key} className={`ev-tile${tile.active ? ' ev-tile--run' : ''}`}>
+                <span className='ev-tile-top'>
+                  <Icon icon={tile.icon} aria-hidden='true' />
+                  <b>{tile.watts != null ? `${Math.round(tile.watts).toLocaleString('da-DK')} W` : '—'}</b>
+                </span>
+                <span className='ev-tile-name'>{tile.name}</span>
+                <span className='plan-chips'>
+                  {tile.room && <span className='plan-chip plan-chip--tiny plan-chip--ghost'>{tile.room}</span>}
+                  {tile.chip && <span className='plan-chip plan-chip--tiny plan-chip--sky'>{tile.chip}</span>}
+                </span>
+              </div>
+            ))}
           </div>
         </>
       )}
     </div>
   );
-}
-
-interface Suggestion {
-  appliance: AppliancePlan;
-  start: string;
-  chips: string[];
-  savingKr: number;
-}
-
-/** The idle appliance whose plan saves the most, phrased as when it starts and what to press. */
-function bestSuggestion(appliances: readonly AppliancePlan[]): Suggestion | null {
-  let best: Suggestion | null = null;
-  for (const appliance of appliances) {
-    const choice = appliance.plan?.plan;
-    const savingKr = appliance.plan?.savingKr;
-    if (appliance.run.status !== 'idle' || !choice || savingKr == null || choice.kind === 'now') continue;
-    if (best && best.savingKr >= savingKr) continue;
-    const chips = pressChips(choice, formatHomeClock);
-    best = {
-      appliance,
-      start: chips.start ?? `start ${formatHomeClock(choice.startMs)}`,
-      chips: [chips.knob, chips.press].filter((chip): chip is string => chip != null),
-      savingKr,
-    };
-  }
-  return best;
 }

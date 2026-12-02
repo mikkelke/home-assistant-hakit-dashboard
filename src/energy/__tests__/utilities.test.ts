@@ -5,11 +5,16 @@ import {
   changePct,
   periodDataEndMs,
   UTILITY_CALENDAR,
+  utilityCostsComplete,
+  utilityDailyBasis,
   utilityDataEndMs,
+  utilityEstimateBasis,
+  utilityTariff,
   utilityKr,
-  utilityPrice,
+  utilityRate,
   utilityStatIds,
   utilityStatsWindows,
+  utilityTailEstimate,
   utilityTotal,
   yearEarlier,
 } from '../utilities';
@@ -165,17 +170,52 @@ describe('accounting years', () => {
   });
 });
 
-describe('estimate marking', () => {
-  it('marks a price as an estimate only when ista says so', () => {
-    expect(utilityPrice('56.36', 'estimate')).toEqual({ kr: 56.36, estimate: true });
-    expect(utilityPrice('92.39', 'settled')).toEqual({ kr: 92.39, estimate: false });
-    expect(utilityPrice('1.031', undefined)).toEqual({ kr: 1.031, estimate: false });
+describe('unit rates', () => {
+  it('carries the amount and provenance from the same live or recorded price', () => {
+    const estimate = { source: 'estimate', period_start: '2025-12-01' };
+    expect(utilityRate('56.36', estimate, true)).toEqual({ kr: 56.36, tariff: utilityTariff(estimate), recorded: true });
+    expect(utilityRate('1.031', undefined, false)).toEqual({ kr: 1.031, tariff: null, recorded: false });
   });
 
-  it('has no price without a number', () => {
-    expect(utilityPrice('unavailable', 'estimate')).toBeNull();
-    expect(utilityPrice('', 'estimate')).toBeNull();
-    expect(utilityPrice(undefined, undefined)).toBeNull();
+  it('requires a numeric rate even if provenance is available', () => {
+    const estimate = { source: 'estimate', period_start: '2025-12-01' };
+    expect(utilityRate('unavailable', estimate, false)).toBeNull();
+    expect(utilityRate('', estimate, true)).toBeNull();
+    expect(utilityRate(undefined, undefined, true)).toBeNull();
+  });
+});
+
+describe('shared cost periods', () => {
+  it('marks gaps or missing tariff rows without mistaking a measured zero for missing data', () => {
+    const start = home(2026, 10, 1);
+    const end = home(2026, 10, 4);
+    const rows = dayRows(2026, 10, 1, [0.2, 0, 0.1]);
+    const priced = response(rows);
+    expect(utilityCostsComplete(assembleUtilityView('month', start, end, end, IDS, [priced]))).toBe(true);
+
+    const heatCostId = IDS.heat!.cost!;
+    priced[heatCostId] = priced[heatCostId].slice(0, 1);
+    const partial = assembleUtilityView('month', start, end, end, IDS, [priced]);
+    expect(partial.kr).not.toBeNull();
+    expect(utilityCostsComplete(partial)).toBe(false);
+    expect(utilityKr(partial)).toBeNull();
+  });
+
+  it('flags estimates only where their known effective dates overlap recorded costs', () => {
+    const start = home(2026, 10, 1);
+    const end = home(2026, 11, 1);
+    const cutoff = home(2026, 10, 3);
+    const view = assembleUtilityView('month', start, end, cutoff, IDS, [response(dayRows(2026, 10, 1, [1, 1]))]);
+    const settled = utilityTariff({ source: 'settled', period_end: '2026-10-02' });
+    expect(utilityEstimateBasis(view, [settled, settled, utilityTariff({ source: 'estimate', period_start: '2026-10-01' })])).toBe(
+      'estimated'
+    );
+    expect(utilityEstimateBasis(view, [settled, settled, utilityTariff({ source: 'estimate', period_start: '2026-10-03' })])).toBeNull();
+    expect(utilityEstimateBasis(view, [settled, settled, utilityTariff({ source: 'estimate' })])).toBe('possible');
+    expect(utilityEstimateBasis(view, [settled, settled, null])).toBe('unavailable');
+    expect(utilityEstimateBasis(view, [settled, settled, utilityTariff({ source: 'settled', period_end: '2026-09-30' })])).toBe(
+      'estimated'
+    );
   });
 });
 
@@ -198,5 +238,32 @@ describe('comparison basis', () => {
     expect(changePct(4, null)).toBeNull();
     expect(changePct(4, 0)).toBeNull();
     expect(changePct(4.4, 4)).toBe(10);
+  });
+});
+
+describe('recent utility estimate', () => {
+  const start = home(2026, 10, 1);
+  const cut = home(2026, 10, 16);
+  const end = home(2026, 11, 1);
+  const rows = response(dayRows(2026, 10, 1, Array(15).fill(1)));
+  const measured = assembleUtilityView('month', start, end, cut, IDS, [rows]);
+  const basis = utilityDailyBasis(measured);
+
+  it('adds the recent daily average only for the missing tail through today', () => {
+    expect(basis?.dataEndMs).toBe(cut);
+    expect(basis?.days).toHaveLength(14);
+    expect(utilityTailEstimate(measured, basis, cut, home(2026, 10, 20))).toEqual({
+      kr: 600,
+      days: 5,
+      sampleDays: 14,
+    });
+    const today = assembleUtilityView('day', home(2026, 10, 20), home(2026, 10, 21), home(2026, 10, 20), IDS, []);
+    expect(utilityTailEstimate(today, basis, cut, home(2026, 10, 20))?.kr).toBe(30);
+  });
+
+  it('does not present a full estimate over holes or long gaps in the records', () => {
+    const partial = assembleUtilityView('month', start, end, cut, IDS, [response(dayRows(2026, 10, 2, Array(14).fill(1)))]);
+    expect(utilityTailEstimate(partial, basis, cut, home(2026, 10, 20))).toBeNull();
+    expect(utilityTailEstimate(measured, basis, cut, home(2026, 11, 8))).toBeNull();
   });
 });
