@@ -22,6 +22,27 @@ function wash(viewer: 'admin' | 'resident' = 'resident') {
   return { fixture, attributes };
 }
 
+test('places the washer owner after both optional washer controls', async ({ page }) => {
+  const { fixture, attributes } = wash();
+  const selector = 'input_select.washer_confirmed_programme';
+  const soak = 'input_boolean.washer_option_soak';
+  const short = 'input_boolean.washer_option_short';
+  fixture.states.set(selector, { ...fixture.states.get(selector)!, state: 'Bomuld' });
+  fixture.states.set(short, { ...fixture.states.get(soak)!, entity_id: short });
+  const seed = fixture.states.get(WASHER)!;
+  fixture.states.set(WASHER, {
+    ...seed,
+    attributes: { ...attributes, programme_label: 'Bomuld', supports_soak: true, wash_owner: 'kristine' },
+  });
+
+  await openDashboard(page, fixture, ROOM);
+  const chip = page.getByRole('button', { name: 'Wash for: Kristine' });
+  const row = chip.locator('..');
+  await expect(row.getByRole('button', { name: 'Kort' })).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Turn on soak' })).toBeVisible();
+  await expect(row.getByRole('button').last()).toHaveAccessibleName('Wash for: Kristine');
+});
+
 test('confirms a washer owner from HA even if the wash finishes while saving', async ({ page }) => {
   const { fixture, attributes } = wash('admin');
   const { ha } = await openDashboard(page, fixture, ROOM);
