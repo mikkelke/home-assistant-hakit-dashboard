@@ -10,7 +10,7 @@ export interface WashOwnerState {
   requestId: unknown;
 }
 
-export const WASH_OWNERS = HOUSEHOLD.map(({ key, name }) => ({ key, label: key === 'kristine' ? 'Kri' : name }));
+export const WASH_OWNERS = HOUSEHOLD.map(({ key, name }) => ({ key, label: name }));
 
 export function washOwnerLabel(owner: WashOwner | undefined): string {
   return WASH_OWNERS.find(person => person.key === owner)?.label ?? 'Unassigned';
