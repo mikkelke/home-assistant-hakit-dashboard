@@ -288,7 +288,6 @@ export function WasherCard({ entities, callService }: WasherCardProps) {
         />
       )}
       {showSpin && <ApplianceChip label={spinChipValue} isInteractive={isInteractive} onClick={() => setOpenPicker('spin')} />}
-      {ownerChip}
       {shortToggle && washerSupportsShort(programmeSelect?.state) && (
         <ApplianceChip label='Kort' isInteractive={isInteractive} onClick={handleShortToggle} tinted={shortOn} />
       )}
@@ -302,6 +301,7 @@ export function WasherCard({ entities, callService }: WasherCardProps) {
           option='soak'
         />
       )}
+      {ownerChip}
     </div>
   );
 

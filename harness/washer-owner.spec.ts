@@ -22,6 +22,27 @@ function wash(viewer: 'admin' | 'resident' = 'resident') {
   return { fixture, attributes };
 }
 
+test('places the washer owner after both optional washer controls', async ({ page }) => {
+  const { fixture, attributes } = wash();
+  const selector = 'input_select.washer_confirmed_programme';
+  const soak = 'input_boolean.washer_option_soak';
+  const short = 'input_boolean.washer_option_short';
+  fixture.states.set(selector, { ...fixture.states.get(selector)!, state: 'Bomuld' });
+  fixture.states.set(short, { ...fixture.states.get(soak)!, attributes: { friendly_name: 'Washer short' } });
+  const seed = fixture.states.get(WASHER)!;
+  fixture.states.set(WASHER, {
+    ...seed,
+    attributes: { ...attributes, programme_label: 'Bomuld', supports_soak: true, wash_owner: 'kristine' },
+  });
+
+  await openDashboard(page, fixture, ROOM);
+  const chip = page.getByRole('button', { name: 'Wash for: Kristine' });
+  const row = chip.locator('..');
+  await expect(row.getByRole('button', { name: 'Kort' })).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Turn on soak' })).toBeVisible();
+  await expect(row.getByRole('button').last()).toHaveAccessibleName('Wash for: Kristine');
+});
+
 test('confirms a washer owner from HA even if the wash finishes while saving', async ({ page }) => {
   const { fixture, attributes } = wash('admin');
   const { ha } = await openDashboard(page, fixture, ROOM);
@@ -47,8 +68,8 @@ test('confirms a washer owner from HA even if the wash finishes while saving', a
   const sheet = page.getByRole('dialog', { name: 'Wash for' });
   await expect(sheet.getByRole('button', { name: 'Mikkel' })).toHaveAttribute('aria-pressed', 'true');
   await expect(sheet.getByRole('button', { name: 'Save' })).toBeDisabled();
-  await sheet.getByRole('button', { name: 'Kri' }).tap();
-  await expect(sheet.getByText('Live activity and phone notifications go to Kri.')).toBeVisible();
+  await sheet.getByRole('button', { name: 'Kristine' }).tap();
+  await expect(sheet.getByText('Live activity and phone notifications go to Kristine.')).toBeVisible();
 
   await sheet.getByRole('button', { name: 'Save' }).evaluate((button: HTMLButtonElement) => {
     button.click();
@@ -73,7 +94,7 @@ test('confirms a washer owner from HA even if the wash finishes while saving', a
     wash_owner_request_id: call.data.request_id,
   });
   await expect(sheet).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Wash for: Kri' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Wash for: Kristine' })).toBeVisible();
   await expect(page.getByText(/^Started by Mikkel/)).toBeVisible();
   await expect(page).toHaveURL(/#room=guest_bathroom$/);
   expect(ha.misses).toHaveProperty('size', 0);
@@ -85,7 +106,7 @@ test('blocks a stale washer owner sheet when a new cycle starts', async ({ page 
 
   await page.getByRole('button', { name: 'Wash for: Mikkel' }).tap();
   const sheet = page.getByRole('dialog', { name: 'Wash for' });
-  await sheet.getByRole('button', { name: 'Kri' }).tap();
+  await sheet.getByRole('button', { name: 'Kristine' }).tap();
 
   ha.setState(WASHER, 'Running', { ...attributes, wash_owner_cycle_id: 'wash-two', started_by: 'claudia' });
   await expect(sheet.getByRole('alert')).toHaveText('The wash has changed. Close this sheet and select the owner again.');
@@ -111,7 +132,7 @@ test('keeps the previous washer owner and permits retry when HA refuses the comm
   const chip = page.getByRole('button', { name: 'Wash for: Mikkel' });
   await chip.tap();
   const sheet = page.getByRole('dialog', { name: 'Wash for' });
-  await sheet.getByRole('button', { name: 'Kri' }).tap();
+  await sheet.getByRole('button', { name: 'Kristine' }).tap();
   await sheet.getByRole('button', { name: 'Save' }).tap();
   await expect(sheet.getByRole('alert')).toHaveText('Could not confirm the owner. Try saving again.');
   await expect(sheet.getByRole('button', { name: 'Save' })).toBeEnabled();
@@ -128,5 +149,5 @@ test('keeps the previous washer owner and permits retry when HA refuses the comm
     wash_owner_request_id: request_id,
   });
   await expect(sheet).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Wash for: Kri' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Wash for: Kristine' })).toBeVisible();
 });
