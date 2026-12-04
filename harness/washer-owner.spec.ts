@@ -98,11 +98,15 @@ test('blocks a stale washer owner sheet when a new cycle starts', async ({ page 
 });
 
 test('keeps the previous washer owner and permits retry when HA refuses the command', async ({ page }) => {
-  const { fixture } = wash();
-  fixture.ws.call_service = () => {
-    throw new HaError('service_not_found', 'Service unavailable');
+  const { fixture, attributes } = wash();
+  const requests: unknown[] = [];
+  fixture.ws.call_service = message => {
+    if (message.service !== 'washer_set_owner') return {};
+    requests.push(message.service_data);
+    if (requests.length === 1) throw new HaError('service_not_found', 'Service unavailable');
+    return {};
   };
-  await openDashboard(page, fixture, ROOM);
+  const { ha } = await openDashboard(page, fixture, ROOM);
 
   const chip = page.getByRole('button', { name: 'Wash for: Mikkel' });
   await chip.tap();
@@ -112,4 +116,17 @@ test('keeps the previous washer owner and permits retry when HA refuses the comm
   await expect(sheet.getByRole('alert')).toHaveText('Could not confirm the owner. Try saving again.');
   await expect(sheet.getByRole('button', { name: 'Save' })).toBeEnabled();
   await expect(chip).toBeVisible();
+
+  await sheet.getByRole('button', { name: 'Save' }).tap();
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests[1]).toEqual(requests[0]);
+  const { request_id } = requests[0] as { request_id: string };
+  ha.setState(WASHER, 'Running', {
+    ...attributes,
+    wash_owner: 'kristine',
+    wash_owner_revision: 1,
+    wash_owner_request_id: request_id,
+  });
+  await expect(sheet).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Wash for: Kri' })).toBeVisible();
 });

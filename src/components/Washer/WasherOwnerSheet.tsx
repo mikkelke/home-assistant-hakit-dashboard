@@ -15,7 +15,8 @@ export function WasherOwnerSheet({ initial, current, requestClose }: WasherOwner
   const [selection, setSelection] = useState(initial.owner);
   const [pendingId, setPendingId] = useState<string>();
   const [saveError, setSaveError] = useState('');
-  const activeRequest = useRef<string>(undefined);
+  const activeRequest = useRef<symbol>(undefined);
+  const lastRequest = useRef<{ owner: WashOwner; id: string }>(undefined);
 
   const sameCycle = current?.cycleId === initial.cycleId;
   const saved = Boolean(pendingId && sameCycle && current?.requestId === pendingId && current.owner === selection);
@@ -47,13 +48,20 @@ export function WasherOwnerSheet({ initial, current, requestClose }: WasherOwner
   function save() {
     if (activeRequest.current || changed || !selection || selection === current.owner) return;
 
-    const bytes = crypto.getRandomValues(new Uint8Array(16));
-    const requestId = `wash-${Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')}`;
-    activeRequest.current = requestId;
+    // The owner may already be durable even if HA never delivered the state update.
+    // Retrying the same selection lets the monitor acknowledge its original write.
+    if (lastRequest.current?.owner !== selection) {
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      const id = `wash-${Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')}`;
+      lastRequest.current = { owner: selection, id };
+    }
+    const requestId = lastRequest.current.id;
+    const attempt = Symbol();
+    activeRequest.current = attempt;
     setPendingId(requestId);
     setSaveError('');
     void saveWashOwner(initial, selection, requestId).catch(() => {
-      if (activeRequest.current !== requestId) return;
+      if (activeRequest.current !== attempt) return;
       activeRequest.current = undefined;
       setPendingId(undefined);
       setSaveError(SAVE_ERROR);
