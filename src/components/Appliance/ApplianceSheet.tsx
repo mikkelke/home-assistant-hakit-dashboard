@@ -17,7 +17,7 @@ export interface ApplianceSheetProps {
   /** A control between the title and the close button, such as an info toggle. */
   headerAction?: ReactNode;
   onClose: () => void;
-  children: ReactNode;
+  children: ReactNode | ((requestClose: () => void) => ReactNode);
 }
 
 const FOCUSABLE_SELECTOR =
@@ -105,7 +105,7 @@ export function ApplianceSheet({
             <Icon icon='mdi:close' />
           </button>
         </div>
-        <div className='appliance-sheet-body'>{children}</div>
+        <div className='appliance-sheet-body'>{typeof children === 'function' ? children(requestClose) : children}</div>
       </div>
     </div>,
     document.body
