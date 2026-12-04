@@ -6,8 +6,8 @@ import { openDashboard } from './session';
 const WASHER = 'sensor.washer_state';
 const ROOM = { hash: '#room=guest_bathroom', expanded: true };
 
-function wash() {
-  const fixture = createHouse({ viewer: 'resident' });
+function wash(viewer: 'admin' | 'resident' = 'resident') {
+  const fixture = createHouse({ viewer });
   const seed = fixture.states.get(WASHER)!;
   const attributes = {
     ...seed.attributes,
@@ -23,18 +23,24 @@ function wash() {
 }
 
 test('confirms a washer owner from HA even if the wash finishes while saving', async ({ page }) => {
-  const { fixture, attributes } = wash();
+  const { fixture, attributes } = wash('admin');
   const { ha } = await openDashboard(page, fixture, ROOM);
 
   await page.getByRole('button', { name: 'Bomuld 60', exact: true }).tap();
   const programme = page.getByRole('dialog', { name: 'Program' });
   await programme.getByRole('button', { name: 'Ekspres 20', exact: true }).tap();
   await expect(programme).toBeHidden();
-  await expect.poll(() => ha.calls.find(call => call.service === 'select_option')).toMatchObject({
-    domain: 'input_select',
-    target: { entity_id: 'input_select.washer_confirmed_programme' },
-    data: { option: 'Ekspres 20' },
-  });
+  await expect
+    .poll(() => ha.calls.find(call => call.service === 'select_option'))
+    .toMatchObject({
+      domain: 'input_select',
+      target: { entity_id: 'input_select.washer_confirmed_programme' },
+      data: { option: 'Ekspres 20' },
+    });
+  const confirmedProgramme = { ...attributes, programme_label: 'Ekspres 20', detected_programme: 'ekspres' };
+  ha.setState('input_select.washer_confirmed_programme', 'Ekspres 20');
+  ha.setState(WASHER, 'Running', confirmedProgramme);
+  await expect(page.getByRole('button', { name: 'Ekspres 20', exact: true })).toBeVisible();
 
   const chip = page.getByRole('button', { name: 'Wash for: Mikkel' });
   await chip.tap();
@@ -58,10 +64,10 @@ test('confirms a washer owner from HA even if the wash finishes while saving', a
   });
   await expect(chip).toBeVisible();
 
-  ha.setState(WASHER, 'Unemptied', attributes);
+  ha.setState(WASHER, 'Unemptied', confirmedProgramme);
   await expect(saving).toBeDisabled();
   ha.setState(WASHER, 'Unemptied', {
-    ...attributes,
+    ...confirmedProgramme,
     wash_owner: 'kristine',
     wash_owner_revision: 1,
     wash_owner_request_id: call.data.request_id,
