@@ -127,7 +127,21 @@ export function WaterSheet({
   );
 }
 
-/** The tank on the card's idle view, below the beans: Filled registers a fill at once. */
+/** Registers a tank fill independently of the brew controls. */
+export function FillButton({ iconOnly = false }: { iconOnly?: boolean }) {
+  return (
+    <button
+      type='button'
+      className='coffee-chip is-sky coffee-water-fill'
+      onClick={() => void registerFill()}
+      aria-label='Water tank, filled'
+    >
+      <Icon icon='mdi:water-plus' aria-hidden='true' />
+      {!iconOnly && 'Filled'}
+    </button>
+  );
+}
+
 export function WaterRow({ state, usual, hint }: { state: Tank; usual: Volume | null; hint: string | null }) {
   const line = waterLine(state, usual);
   return (
@@ -139,15 +153,7 @@ export function WaterRow({ state, usual, hint }: { state: Tank; usual: Volume | 
         <b>Water · {line.text}</b>
         {hint && <small>{hint}</small>}
       </span>
-      <button
-        type='button'
-        className='coffee-chip is-sky coffee-water-fill'
-        onClick={() => void registerFill()}
-        aria-label='Water tank, filled'
-      >
-        <Icon icon='mdi:water-plus' aria-hidden='true' />
-        Filled
-      </button>
+      <FillButton />
     </div>
   );
 }

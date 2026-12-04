@@ -22,6 +22,7 @@ import {
   type CoffeeLive,
   type CoffeeRecipes,
   type CoffeeState,
+  type Recipe,
 } from '../../coffee/model';
 import type { CoffeeRecentData } from '../../coffee/recent';
 import {
@@ -170,6 +171,16 @@ function LastBrewRow({
   );
 }
 
+function CardWaterRow({ state, usual, nowMs }: { state: CoffeeState; usual: Recipe | null; nowMs: number }) {
+  const hint =
+    state.tankFilledAtMs != null
+      ? `filled ${dayLabelShort(state.tankFilledAtMs, nowMs)}`
+      : state.tankLeftMl == null
+        ? 'tap when you fill the tank'
+        : null;
+  return <WaterRow state={state} usual={usual} hint={hint} />;
+}
+
 function IdleBrew({
   data,
   nowMs,
@@ -232,6 +243,7 @@ function IdleBrew({
             </button>
           )}
         </div>
+        <CardWaterRow state={state} usual={recipe} nowMs={nowMs} />
       </>
     );
   }
@@ -319,17 +331,7 @@ function IdleBrew({
       {!water.short && (
         <>
           {!beans && <div className='cc-sep' />}
-          <WaterRow
-            state={state}
-            usual={recipe}
-            hint={
-              state.tankFilledAtMs != null
-                ? `filled ${dayLabelShort(state.tankFilledAtMs, nowMs)}`
-                : state.tankLeftMl == null
-                  ? 'tap when you fill the tank'
-                  : null
-            }
-          />
+          <CardWaterRow state={state} usual={recipe} nowMs={nowMs} />
         </>
       )}
       {last && (
@@ -800,6 +802,9 @@ export function CoffeeCard({ onOpenStage }: CoffeeCardProps) {
           ))}
         </div>
         <div className='cc-body'>
+          {(tab !== 'brew' || (brewing && !pausedForWater(state)) || ready) && (
+            <CardWaterRow state={state} usual={usualRecipe(recipes)} nowMs={nowMs} />
+          )}
           {tab === 'brew' &&
             (brewing ? (
               <LiveBrew data={data} nowMs={nowMs} />

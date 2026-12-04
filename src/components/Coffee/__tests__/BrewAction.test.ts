@@ -133,7 +133,7 @@ const holdBrew = () => {
   });
 };
 
-describe.each(Object.entries(VIEWS))('the %s under a brew', (_, mount) => {
+describe.each(Object.entries(VIEWS))('the %s under a brew', (view, mount) => {
   it.each(COFFEE_PHASES)('puts the same control under %s as the other screen does', phase => {
     place(phase, phase === 'start_failed' ? { start_error: 'no_water' } : {});
     mount();
@@ -160,6 +160,36 @@ describe.each(Object.entries(VIEWS))('the %s under a brew', (_, mount) => {
     mount();
     holdBrew();
     expect(sent.map(command => command.op)).toEqual([]);
+  });
+
+  it.each(COFFEE_PHASES)('registers a water refill from %s without starting a brew', phase => {
+    place(phase, { tank_left_ml: '130' });
+    mount();
+    const tank = document.querySelector<HTMLButtonElement>('.coffee-waterchip');
+    if (tank) act(() => tank.click());
+    const filled = [...document.querySelectorAll('button')].filter(
+      button => button.textContent === 'Filled' || button.getAttribute('aria-label') === 'Water tank, filled'
+    );
+    expect(filled).toHaveLength(1);
+    if (view === 'stage' && !tank) {
+      expect(filled[0].closest('.cs-water-action')?.querySelector('.coffee-lab')?.textContent).toMatch(/^Water/);
+      expect(filled[0].textContent).toBe('');
+    }
+    act(() => filled[0].click());
+    expect(sent).toEqual([{ op: 'water_filled', data: '{}' }]);
+  });
+
+  it('only shows the acknowledgement when a brew has already been refilled in a low-water pause', () => {
+    place('paused', {
+      fault: 'no_water',
+      paused_since: '2026-12-04T07:25:00Z',
+      tank_filled_at: '2026-12-04T07:25:10Z',
+      tank_left_ml: '946',
+    });
+    mount();
+    const filled = [...document.querySelectorAll('button')].filter(button => button.textContent === 'Filled');
+    expect(filled).toHaveLength(1);
+    expect(filled[0].disabled).toBe(true);
   });
 });
 
