@@ -28,7 +28,7 @@ test('places the washer owner after both optional washer controls', async ({ pag
   const soak = 'input_boolean.washer_option_soak';
   const short = 'input_boolean.washer_option_short';
   fixture.states.set(selector, { ...fixture.states.get(selector)!, state: 'Bomuld' });
-  fixture.states.set(short, { ...fixture.states.get(soak)!, entity_id: short });
+  fixture.states.set(short, { ...fixture.states.get(soak)!, attributes: { friendly_name: 'Washer short' } });
   const seed = fixture.states.get(WASHER)!;
   fixture.states.set(WASHER, {
     ...seed,
