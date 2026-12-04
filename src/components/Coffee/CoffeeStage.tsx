@@ -71,7 +71,7 @@ import { AdjustSheet, BeansSheet, RecipesSheet } from './sheets';
 import { TasteRow } from './taste';
 import { useBeanChoice, useBrewStart, type BeanChoice, type BrewStart } from './useBrewStart';
 import { useClock } from './useClock';
-import { PausedFill, WaterChip, WaterSheet } from './WaterTank';
+import { FillButton, PausedFill, WaterChip, WaterSheet } from './WaterTank';
 import { WrongBeans } from './WrongBeans';
 import './Coffee.css';
 import './CoffeeStage.css';
@@ -670,6 +670,11 @@ function StageBody({ data, mode, nowMs, phone }: { data: StageData; mode: BrewVi
         {idle && <WrongBeans big label='Last brew' brew={data.brews?.brews[0] ?? null} beans={data.beans} nowMs={nowMs} />}
       </div>
       <aside className={`cs-side is-${mode}`}>
+        {!idle && !(mode === 'paused' && pausedForWater(state)) && (
+          <div className='cs-status'>
+            <FillButton big />
+          </div>
+        )}
         {idle && <IdleSide data={data} nowMs={nowMs} choice={choice} />}
         {(mode === 'live' || mode === 'paused' || mode === 'stale') && (
           <BrewingSide

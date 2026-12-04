@@ -161,6 +161,30 @@ describe.each(Object.entries(VIEWS))('the %s under a brew', (_, mount) => {
     holdBrew();
     expect(sent.map(command => command.op)).toEqual([]);
   });
+
+  it.each(COFFEE_PHASES)('registers a water refill from %s without starting a brew', phase => {
+    place(phase, { tank_left_ml: '130' });
+    mount();
+    const tank = document.querySelector<HTMLButtonElement>('.coffee-waterchip');
+    if (tank) act(() => tank.click());
+    const filled = [...document.querySelectorAll('button')].filter(button => button.textContent === 'Filled');
+    expect(filled).toHaveLength(1);
+    act(() => filled[0].click());
+    expect(sent).toEqual([{ op: 'water_filled', data: '{}' }]);
+  });
+
+  it('only shows the acknowledgement when a brew has already been refilled in a low-water pause', () => {
+    place('paused', {
+      fault: 'no_water',
+      paused_since: '2026-12-04T07:25:00Z',
+      tank_filled_at: '2026-12-04T07:25:10Z',
+      tank_left_ml: '946',
+    });
+    mount();
+    const filled = [...document.querySelectorAll('button')].filter(button => button.textContent === 'Filled');
+    expect(filled).toHaveLength(1);
+    expect(filled[0].disabled).toBe(true);
+  });
 });
 
 const BAG_RECIPES = {
