@@ -133,7 +133,7 @@ const holdBrew = () => {
   });
 };
 
-describe.each(Object.entries(VIEWS))('the %s under a brew', (_, mount) => {
+describe.each(Object.entries(VIEWS))('the %s under a brew', (view, mount) => {
   it.each(COFFEE_PHASES)('puts the same control under %s as the other screen does', phase => {
     place(phase, phase === 'start_failed' ? { start_error: 'no_water' } : {});
     mount();
@@ -167,8 +167,14 @@ describe.each(Object.entries(VIEWS))('the %s under a brew', (_, mount) => {
     mount();
     const tank = document.querySelector<HTMLButtonElement>('.coffee-waterchip');
     if (tank) act(() => tank.click());
-    const filled = [...document.querySelectorAll('button')].filter(button => button.textContent === 'Filled');
+    const filled = [...document.querySelectorAll('button')].filter(
+      button => button.textContent === 'Filled' || button.getAttribute('aria-label') === 'Water tank, filled'
+    );
     expect(filled).toHaveLength(1);
+    if (view === 'stage' && !tank) {
+      expect(filled[0].closest('.cs-water-action')?.querySelector('.coffee-lab')?.textContent).toMatch(/^Water/);
+      expect(filled[0].textContent).toBe('');
+    }
     act(() => filled[0].click());
     expect(sent).toEqual([{ op: 'water_filled', data: '{}' }]);
   });

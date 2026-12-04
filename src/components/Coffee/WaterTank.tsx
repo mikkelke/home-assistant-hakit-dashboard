@@ -128,16 +128,16 @@ export function WaterSheet({
 }
 
 /** Registers a tank fill independently of the brew controls. */
-export function FillButton({ big = false }: { big?: boolean }) {
+export function FillButton({ iconOnly = false }: { iconOnly?: boolean }) {
   return (
     <button
       type='button'
-      className={`coffee-chip is-sky coffee-water-fill${big ? ' is-big' : ''}`}
+      className='coffee-chip is-sky coffee-water-fill'
       onClick={() => void registerFill()}
       aria-label='Water tank, filled'
     >
       <Icon icon='mdi:water-plus' aria-hidden='true' />
-      Filled
+      {!iconOnly && 'Filled'}
     </button>
   );
 }

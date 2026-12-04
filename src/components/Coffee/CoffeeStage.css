@@ -614,6 +614,37 @@
   font-weight: 600;
   white-space: nowrap;
 }
+.cs-water-action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 6px;
+}
+.cs-water-action .cs-mid {
+  font-size: 32px;
+}
+.cs-water-action .cs-mid small {
+  font-size: var(--fs-body);
+}
+.cs-water-action .cs-vc-v {
+  font-size: 22px;
+  white-space: normal;
+}
+.cs-water-action .coffee-water-fill {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+}
+.cs-water-action .coffee-water-fill::before {
+  content: none;
+}
+.cs-water-action .coffee-water-fill svg {
+  font-size: 21px;
+}
 .cs-d {
   margin-left: 6px;
   font-size: 17px;
