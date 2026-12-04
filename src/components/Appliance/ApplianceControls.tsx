@@ -3,6 +3,8 @@ import type { AnnounceToggle } from './useApplianceActions';
 
 export interface ApplianceChipProps {
   label: string;
+  icon?: string;
+  ariaLabel?: string;
   /** False when the state has no editable settings right now: the chip is a muted label. */
   isInteractive: boolean;
   onClick: () => void;
@@ -11,10 +13,12 @@ export interface ApplianceChipProps {
 }
 
 /** A setting's current value as a tappable pill. */
-export function ApplianceChip({ label, isInteractive, onClick, tinted = false }: ApplianceChipProps) {
+export function ApplianceChip({ label, icon, ariaLabel, isInteractive, onClick, tinted = false }: ApplianceChipProps) {
   if (!isInteractive) return <span className='appliance-chip muted'>{label}</span>;
+  const classes = ['appliance-chip', icon && 'appliance-chip-icon', tinted && 'on'].filter(Boolean).join(' ');
   return (
-    <button type='button' className={tinted ? 'appliance-chip on' : 'appliance-chip'} onClick={onClick}>
+    <button type='button' className={classes} onClick={onClick} aria-label={ariaLabel}>
+      {icon && <Icon icon={icon} aria-hidden='true' />}
       {label}
     </button>
   );

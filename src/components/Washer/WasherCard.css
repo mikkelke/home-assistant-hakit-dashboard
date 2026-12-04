@@ -73,3 +73,37 @@
     transform: scale(1);
   }
 }
+
+.washer-recipient-option {
+  min-height: 44px;
+}
+
+.washer-recipient-option[aria-pressed='false'] > span {
+  color: var(--text-1);
+}
+
+.washer-recipient-option[aria-pressed='true'] > span {
+  color: var(--appliance-accent);
+}
+
+.washer-recipient-hint,
+.washer-recipient-error {
+  margin: 14px 0 12px;
+  color: var(--text-2);
+  font-size: var(--fs-label);
+}
+
+.washer-recipient-error {
+  color: var(--accent-rose);
+}
+
+.washer-recipient-save {
+  width: 100%;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+.washer-recipient-save:disabled {
+  opacity: 0.55;
+  cursor: default;
+}

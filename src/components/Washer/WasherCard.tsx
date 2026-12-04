@@ -11,6 +11,7 @@ import {
   ApplianceHistorySheet,
   AppliancePausedRow,
   AppliancePickerSheet,
+  ApplianceSheet,
   ApplianceToggleChip,
   applianceQuickButton,
   countdownLabel,
@@ -38,9 +39,12 @@ import {
 import './WasherCard.css';
 import { stateSinceIso } from '../../utils/stateSince';
 import { washerSupportsShort } from '../../utils/washerOptions';
+import { WasherOwnerSheet } from './WasherOwnerSheet';
+import { readWashOwner, washOwnerLabel, type WashOwnerState } from './washerOwner';
 
 const ACCENT_CLASS = 'appliance-accent-washer';
 const GLYPH_ICON = 'mdi:washing-machine';
+const OWNER_ICON = 'mdi:account-outline';
 
 const UNCONFIRMED_PROGRAMME = 'Auto (unconfirmed)';
 const NO_CHOICE = '—';
@@ -95,6 +99,7 @@ export function WasherCard({ entities, callService }: WasherCardProps) {
   // Which picker/history sheet is open (at most one at a time — chips/footer icons open them).
   const [openPicker, setOpenPicker] = useState<WasherPicker>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [ownerPicker, setOwnerPicker] = useState<WashOwnerState>();
   // Brief flash on the prediction-confirm disc after a successful auto-confirm.
   const [predictionConfirmed, flashPredictionConfirmed] = useTimedFlag(PREDICTION_FLASH_MS);
   const emptied = useEmptiedAction(callService, WASHER_EMPTIED_BUTTON);
@@ -133,10 +138,22 @@ export function WasherCard({ entities, callService }: WasherCardProps) {
 
   const { runCostKr, liveCostKr } = useApplianceCost(washer, state, { energyKwh: energyUsed, runTimeMinutes, idleMinutes });
 
-  if (!washer) return null;
+  const canEditOwner = state === 'Running' || state === 'Paused' || state === 'Unemptied';
+  const washOwner = canEditOwner ? readWashOwner(attrs) : undefined;
+  const ownerSheet = ownerPicker && (
+    <ApplianceSheet
+      accentClassName={ACCENT_CLASS}
+      glyphIcon={OWNER_ICON}
+      title='Wash for'
+      historyKey='washer-recipient'
+      onClose={() => setOwnerPicker(undefined)}
+    >
+      {requestClose => <WasherOwnerSheet initial={ownerPicker} current={washOwner} requestClose={requestClose} />}
+    </ApplianceSheet>
+  );
 
   // Hide the whole card when off or emptied (only show when there's a cycle or something to do)
-  if (state === 'Off' || state === 'Emptied') return null;
+  if (!washer || state === 'Off' || state === 'Emptied') return <>{ownerSheet}</>;
 
   const programmeLabel = (attrs.programme_label as string) || programmeSelect?.state || '—';
   const options: string[] = Array.isArray(programmeSelect?.attributes?.options) ? (programmeSelect.attributes.options as string[]) : [];
@@ -250,6 +267,16 @@ export function WasherCard({ entities, callService }: WasherCardProps) {
   const stateWord = state === 'Running' ? 'Running' : state === 'Paused' ? 'Paused' : isDrumClean ? 'Air it' : 'Empty it';
   const stateWordClass = state === 'Running' ? 'tint' : state === 'Unemptied' ? 'alert' : 'muted';
 
+  const ownerChip = washOwner && (
+    <ApplianceChip
+      label={washOwnerLabel(washOwner.owner)}
+      ariaLabel={`Wash for: ${washOwnerLabel(washOwner.owner)}`}
+      icon={OWNER_ICON}
+      isInteractive
+      onClick={() => setOwnerPicker(washOwner)}
+    />
+  );
+
   const renderChips = () => (
     <div className='appliance-chips'>
       <ApplianceChip label={programmeLabel} isInteractive={isInteractive} onClick={() => setOpenPicker('programme')} />
@@ -261,6 +288,7 @@ export function WasherCard({ entities, callService }: WasherCardProps) {
         />
       )}
       {showSpin && <ApplianceChip label={spinChipValue} isInteractive={isInteractive} onClick={() => setOpenPicker('spin')} />}
+      {ownerChip}
       {shortToggle && washerSupportsShort(programmeSelect?.state) && (
         <ApplianceChip label='Kort' isInteractive={isInteractive} onClick={handleShortToggle} tinted={shortOn} />
       )}
@@ -277,7 +305,7 @@ export function WasherCard({ entities, callService }: WasherCardProps) {
     </div>
   );
 
-  return (
+  const card = (
     <ApplianceCard
       accentClassName={ACCENT_CLASS}
       glyphIcon={GLYPH_ICON}
@@ -315,7 +343,12 @@ export function WasherCard({ entities, callService }: WasherCardProps) {
         </>
       )}
 
-      {state === 'Paused' && <AppliancePausedRow text='Adding laundry…' />}
+      {state === 'Paused' && (
+        <>
+          <AppliancePausedRow text='Adding laundry…' />
+          {ownerChip && <div className='appliance-chips'>{ownerChip}</div>}
+        </>
+      )}
 
       {state === 'Unemptied' && (
         <>
@@ -379,5 +412,12 @@ export function WasherCard({ entities, callService }: WasherCardProps) {
         />
       )}
     </ApplianceCard>
+  );
+
+  return (
+    <>
+      {ownerSheet}
+      {card}
+    </>
   );
 }
