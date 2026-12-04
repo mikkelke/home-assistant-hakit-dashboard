@@ -23,6 +23,7 @@ import {
   useAnnounceToggle,
   useApplianceCost,
   useApplianceFeedback,
+  useApplianceOwner,
   useEmptiedAction,
 } from '../Appliance';
 import type { ApplianceCycle, ApplianceFeedbackJson, ApplianceState } from '../Appliance';
@@ -90,12 +91,14 @@ export function DishwasherCard({ entities, callService }: DishwasherCardProps) {
 
   const { runCostKr, liveCostKr } = useApplianceCost(dishwasher, state, { energyKwh: energyUsed, runTimeMinutes });
 
-  if (!dishwasher) return null;
+  const { chip: ownerChip, sheet: ownerSheet } = useApplianceOwner('dishwasher', ACCENT_CLASS, state, attrs);
+
+  if (!dishwasher) return <>{ownerSheet}</>;
 
   // A set delay timer keeps the card up while Off, so the programme can be picked for the timed run.
   const timerSince = dishwasherTimerSince(entities?.[DISHWASHER_TIMER_SENSOR], state);
   const timerSet = timerSince !== null;
-  if ((state === 'Off' && !timerSet) || state === 'Emptied') return null;
+  if ((state === 'Off' && !timerSet) || state === 'Emptied') return <>{ownerSheet}</>;
 
   const programmeLabel = timerSet ? programmeSelect?.state || '—' : (attrs.programme_label as string) || programmeSelect?.state || '—';
   const options: string[] = Array.isArray(programmeSelect?.attributes?.options) ? (programmeSelect.attributes.options as string[]) : [];
@@ -153,10 +156,11 @@ export function DishwasherCard({ entities, callService }: DishwasherCardProps) {
           staticLabel={shortSelect.state === 'Yes' ? 'Express' : 'Full programme'}
         />
       )}
+      {ownerChip}
     </div>
   );
 
-  return (
+  const card = (
     <ApplianceCard
       accentClassName={ACCENT_CLASS}
       glyphIcon={GLYPH_ICON}
@@ -181,7 +185,12 @@ export function DishwasherCard({ entities, callService }: DishwasherCardProps) {
 
       {timerSet && renderChips()}
 
-      {state === 'Paused' && <AppliancePausedRow text='Paused' />}
+      {state === 'Paused' && (
+        <>
+          <AppliancePausedRow text='Paused' />
+          {ownerChip && <div className='appliance-chips'>{ownerChip}</div>}
+        </>
+      )}
 
       {state === 'Unemptied' && (
         <>
@@ -220,5 +229,12 @@ export function DishwasherCard({ entities, callService }: DishwasherCardProps) {
         />
       )}
     </ApplianceCard>
+  );
+
+  return (
+    <>
+      {ownerSheet}
+      {card}
+    </>
   );
 }

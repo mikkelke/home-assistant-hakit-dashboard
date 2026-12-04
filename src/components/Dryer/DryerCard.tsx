@@ -19,6 +19,7 @@ import {
   useAnnounceToggle,
   useApplianceCost,
   useApplianceFeedback,
+  useApplianceOwner,
   useEmptiedAction,
 } from '../Appliance';
 import type { ApplianceCycle, ApplianceFeedbackJson, ApplianceState } from '../Appliance';
@@ -124,9 +125,9 @@ export function DryerCard({ entities, callService }: DryerCardProps) {
 
   const { runCostKr, liveCostKr } = useApplianceCost(dryer, state, { energyKwh: energyUsed, runTimeMinutes, idleMinutes });
 
-  if (!dryer) return null;
+  const { chip: ownerChip, sheet: ownerSheet } = useApplianceOwner('dryer', ACCENT_CLASS, state, attrs);
 
-  if (state === 'Off' || state === 'Emptied') return null;
+  if (!dryer || state === 'Off' || state === 'Emptied') return <>{ownerSheet}</>;
 
   const programmeValue = (programmeSelect?.state ?? '').trim();
   // Base programme name only — dryness/time/Skåne+ each get their own chip, so using the
@@ -226,10 +227,11 @@ export function DryerCard({ entities, callService }: DryerCardProps) {
       {!lockSkaneOn && showSkane && skanePlusToggle && (
         <ApplianceChip label='Skåne+' isInteractive={isInteractive} onClick={handleSkanePlusToggle} tinted={skaneOn} />
       )}
+      {ownerChip}
     </div>
   );
 
-  return (
+  const card = (
     <ApplianceCard
       accentClassName={ACCENT_CLASS}
       glyphIcon={GLYPH_ICON}
@@ -252,7 +254,12 @@ export function DryerCard({ entities, callService }: DryerCardProps) {
         </>
       )}
 
-      {state === 'Paused' && <AppliancePausedRow text='Adding laundry…' />}
+      {state === 'Paused' && (
+        <>
+          <AppliancePausedRow text='Adding laundry…' />
+          {ownerChip && <div className='appliance-chips'>{ownerChip}</div>}
+        </>
+      )}
 
       {state === 'Unemptied' && (
         <>
@@ -316,5 +323,12 @@ export function DryerCard({ entities, callService }: DryerCardProps) {
         />
       )}
     </ApplianceCard>
+  );
+
+  return (
+    <>
+      {ownerSheet}
+      {card}
+    </>
   );
 }

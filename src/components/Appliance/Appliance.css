@@ -629,3 +629,37 @@ span.appliance-chip {
   opacity: 0.7;
   cursor: default;
 }
+
+.appliance-owner-option {
+  min-height: 44px;
+}
+
+.appliance-owner-option[aria-pressed='false'] > span {
+  color: var(--text-1);
+}
+
+.appliance-owner-option[aria-pressed='true'] > span {
+  color: var(--appliance-accent);
+}
+
+.appliance-owner-hint,
+.appliance-owner-error {
+  margin: 14px 0 12px;
+  color: var(--text-2);
+  font-size: var(--fs-label);
+}
+
+.appliance-owner-error {
+  color: var(--accent-rose);
+}
+
+.appliance-owner-save {
+  width: 100%;
+  min-height: 44px;
+  font-weight: 600;
+}
+
+.appliance-owner-save:disabled {
+  opacity: 0.55;
+  cursor: default;
+}

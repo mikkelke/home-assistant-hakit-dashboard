@@ -25,3 +25,4 @@ export { useAnnounceToggle, useEmptiedAction, useTimedFlag } from './useApplianc
 export type { AnnounceToggle, EmptiedAction } from './useApplianceActions';
 export { useApplianceFeedback, feedbackUrlFrom } from './useApplianceFeedback';
 export { useApplianceCost } from './useApplianceCost';
+export { useApplianceOwner } from './useApplianceOwner';
