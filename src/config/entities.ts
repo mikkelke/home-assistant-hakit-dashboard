@@ -233,6 +233,9 @@ export const SMART_COOLING_STATUS_SENSOR = 'sensor.smart_cooling_status';
 /** Master enable — your morning toggle. Turning it OFF makes the app turn the AC off. */
 export const SMART_COOLING_ENABLE = 'input_boolean.smart_cooling';
 
+/** Enables cooling advice when the portable A/C is packed away. */
+export const SMART_COOLING_SEASON_ACTIVE = 'input_boolean.smart_cooling_season_active';
+
 /** Click right before physically removing the AC — seals the room for the night. Auto-resets. */
 export const SMART_COOLING_AC_REMOVED = 'input_boolean.smart_cooling_ac_removed';
 

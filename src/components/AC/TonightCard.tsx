@@ -7,6 +7,7 @@ import {
   AC_VENT_WINDOW_SENSOR,
   SMART_COOLING_STATUS_SENSOR,
   SMART_COOLING_ENABLE,
+  SMART_COOLING_SEASON_ACTIVE,
   SMART_COOLING_AC_REMOVED,
   SMART_COOLING_SHOWER_PAUSE,
   SMART_COOLING_NIGHT_CEILING,
@@ -255,10 +256,10 @@ export function TonightCard({ entities, callService }: TonightCardProps) {
   const deployed = isAcDeployed(entities);
   const sleepPlan = entities?.[SLEEP_PLAN_SENSOR];
   const rec = sleepPlan?.state ?? '';
-  const advisorySeason = rec === 'windows' || rec === 'hybrid' || rec === 'ac';
+  const seasonActive = entities?.[SMART_COOLING_SEASON_ACTIVE]?.state === 'on';
+  const hasCoolingAdvice = rec === 'windows' || rec === 'hybrid' || rec === 'ac';
 
-  // Visibility: available unit OR advisory season. Otherwise it's winter - nothing to show.
-  if (!deployed && !advisorySeason) return null;
+  if (!deployed && !(seasonActive && hasCoolingAdvice)) return null;
 
   const sleepPlanAttrs = (sleepPlan?.attributes ?? {}) as Record<string, unknown>;
   const statusEntity = entities?.[SMART_COOLING_STATUS_SENSOR];
