@@ -20,11 +20,11 @@ it.each([
 ])('renders with season %s, A/C %s and plan %s only when applicable', (season, ac, plan, visible) => {
   const container = document.createElement('div');
   const root = createRoot(container);
-  const entities = {
-    [SMART_COOLING_SEASON_ACTIVE]: { state: season, attributes: {} },
-    [AC_THERMOSTAT_ENTITY]: { state: ac, attributes: {} },
-    [SLEEP_PLAN_SENSOR]: { state: plan, attributes: {} },
-  } as HassEntities;
+  const entities: HassEntities = {
+    [SMART_COOLING_SEASON_ACTIVE]: { entity_id: SMART_COOLING_SEASON_ACTIVE, state: season, attributes: {} },
+    [AC_THERMOSTAT_ENTITY]: { entity_id: AC_THERMOSTAT_ENTITY, state: ac, attributes: {} },
+    [SLEEP_PLAN_SENSOR]: { entity_id: SLEEP_PLAN_SENSOR, state: plan, attributes: {} },
+  };
 
   try {
     act(() => root.render(createElement(TonightCard, { entities, callService: undefined })));
