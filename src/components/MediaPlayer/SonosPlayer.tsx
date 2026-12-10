@@ -2,7 +2,7 @@ import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { Icon, loadIcons } from '@iconify/react';
 import { useHass } from '@hakit/core';
 import type { CallServiceFunction, SonosPlayerProps } from '../../types';
-import { FAMILY_ZONE, SONOS_SPEAKERS, groupOf, rawSonosEntityId } from '../../config/speakers';
+import { FAMILY_ZONE, SONOS_SPEAKERS, groupOf, rawSonosEntityId, unjoinTargetId } from '../../config/speakers';
 import { hapticTick } from '../../utils/haptics';
 import { useLocalStorageBoolean, useLongPress, useModalBackButton, useSwipeToClose, useTouchScrollSlopGuard, useViewer } from '../../hooks';
 import { availablePhonePlayer } from '../../home/household';
@@ -798,7 +798,7 @@ export function SonosPlayer({
     onUiTap?.('speaker_toggle', `${isMember ? 'leave' : 'join'} ${speakerId}`);
     setPendingGroup(prev => ({ ...prev, [speakerId]: !isMember }));
     if (isMember) {
-      callService({ domain: 'media_player', service: 'unjoin', target: { entity_id: speakerId } });
+      callService({ domain: 'media_player', service: 'unjoin', target: { entity_id: unjoinTargetId(entities, speakerId) } });
     } else {
       callService({
         domain: 'media_player',

@@ -21,7 +21,10 @@ export const FAMILY_ZONE: string[] = [
   'media_player.rooftop',
 ];
 
-type SpeakerEntities = Record<string, { attributes?: { group_members?: unknown } } | undefined> | null | undefined;
+type SpeakerEntities =
+  | Record<string, { state?: string; attributes?: { group_members?: unknown; active_queue?: unknown } } | undefined>
+  | null
+  | undefined;
 
 function listedMembers(entities: SpeakerEntities, id: string): string[] {
   const raw = entities?.[id]?.attributes?.group_members;
@@ -46,4 +49,21 @@ const RAW_SONOS_ENTITY_OVERRIDES: Record<string, string> = {};
 // Raw Sonos integration entity for a base (Music Assistant) media_player id.
 export function rawSonosEntityId(baseId: string): string {
   return RAW_SONOS_ENTITY_OVERRIDES[baseId] ?? `${baseId}_2`;
+}
+
+/** The entity to unjoin a speaker with. A coordinator that has followers and no Music Assistant queue (Spotify Connect)
+ * leaves through its native Sonos twin, so Sonos hands the stream to a remaining member; Music Assistant would dissolve
+ * the group and silence them. Everyone else, and a coordinator whose twin is missing or unavailable, uses the base id. */
+export function unjoinTargetId(entities: SpeakerEntities, id: string): string {
+  const [leader, ...followers] = groupOf(entities, id);
+  const twin = rawSonosEntityId(id);
+  const twinState = entities?.[twin]?.state;
+  const native =
+    leader === id &&
+    followers.length > 0 &&
+    !entities?.[id]?.attributes?.active_queue &&
+    !!twinState &&
+    twinState !== 'unavailable' &&
+    twinState !== 'unknown';
+  return native ? twin : id;
 }
