@@ -224,6 +224,7 @@ export function RoomDetail({
             callService={callService}
             appleRemoteEntityId='remote.bedroom_apple_tv'
             appleMediaPlayerEntityId='media_player.bedroom_apple_tv'
+            appleCommandScriptEntityId='script.bedroom_apple_tv_command'
           />
         )}
         {isLivingRoom && livingRoomTv && (

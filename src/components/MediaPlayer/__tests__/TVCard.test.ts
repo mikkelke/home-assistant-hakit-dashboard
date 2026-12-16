@@ -68,13 +68,13 @@ async function show(entities: HassEntities, bedroom = false, look: { name?: stri
         callService,
         appleRemoteEntityId: bedroom ? 'remote.bedroom_apple_tv' : REMOTE,
         appleMediaPlayerEntityId: bedroom ? 'media_player.bedroom_apple_tv' : APPLE,
+        appleCommandScriptEntityId: bedroom ? 'script.bedroom_apple_tv_command' : COMMAND,
         ...(!bedroom
           ? {
               appleTvSourceName: 'HDMI2',
               chromecastEntityId: CAST,
               chromecastSourceName: 'HDMI1',
               wirelessUsbCSourceName: 'HDMI4',
-              appleCommandScriptEntityId: COMMAND,
             }
           : {}),
       })
@@ -231,10 +231,10 @@ describe('bedroom without a physical input mapping', () => {
     await click('.tv-footer-action');
     await click('button[aria-label="Up"]');
     expect(callService).toHaveBeenLastCalledWith({
-      domain: 'remote',
-      service: 'send_command',
-      target: { entity_id: 'remote.bedroom_apple_tv' },
-      serviceData: { command: 'up' },
+      domain: 'script',
+      service: 'turn_on',
+      target: { entity_id: 'script.bedroom_apple_tv_command' },
+      serviceData: { variables: { command: 'up' } },
     });
   });
   it('does not fall back to an unrelated playing Apple TV', async () => {

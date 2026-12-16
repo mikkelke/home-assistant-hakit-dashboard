@@ -738,6 +738,7 @@ export function QuickAccess({ hassUrl, callService, onOpenNow }: QuickAccessProp
                                   callService={callService}
                                   appleRemoteEntityId='remote.bedroom_apple_tv'
                                   appleMediaPlayerEntityId='media_player.bedroom_apple_tv'
+                                  appleCommandScriptEntityId='script.bedroom_apple_tv_command'
                                   onUiTap={trackMedia}
                                 />
                               )}
