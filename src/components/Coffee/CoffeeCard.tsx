@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useHass } from '@hakit/core';
 import { Icon } from '@iconify/react';
 import { useCupAdjustSettle } from '../../coffee/adjust';
-import { sendCoffeeCommand } from '../../coffee/command';
+import { openRecipe, sendCoffeeCommand } from '../../coffee/command';
 import { COFFEE_TABLET_VIEWER, XBLOOM_INTEGRATION_PATH } from '../../coffee/entities';
 import {
   advisorShown,
@@ -681,7 +681,7 @@ function RecipesTab({
           key={recipe.id}
           recipe={recipe}
           index={index}
-          onOpen={() => void sendCoffeeCommand('select', { recipe_id: recipe.id }).catch(() => {})}
+          onOpen={() => void openRecipe(recipe).catch(() => {})}
         />
       ))}
       {isAdmin && (

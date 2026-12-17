@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@hakit/core', () => ({ useHass: { getState: () => ({ connection: null }) } }));
 
-const { BEAN_NAME_MAX, cleanBeanName, coffeeCommandMessage, nameableBeans, sendCoffeeCommand } = await import('../command');
+const { BEAN_NAME_MAX, cleanBeanName, coffeeCommandMessage, nameableBeans, openRecipe, sendCoffeeCommand } = await import('../command');
 
 describe('coffee commands', () => {
   it('run script.coffee_command with the op and its data as JSON text', () => {
@@ -28,6 +28,20 @@ describe('coffee commands', () => {
   it('reject when HA refuses, so a caller can show it', async () => {
     const send = vi.fn(() => Promise.reject(new Error('Unable to find service script.coffee_command')));
     await expect(sendCoffeeCommand('connect', {}, send)).rejects.toThrow('script.coffee_command');
+  });
+
+  it('brew a tea recipe when picked and make a coffee recipe the usual', async () => {
+    const send = vi.fn(() => Promise.resolve(null));
+    await openRecipe({ id: '555', cup: 'Tea' }, send);
+    await openRecipe({ id: '81696', cup: 'Omni dripper' }, send);
+    const sent = (send.mock.calls as unknown as [{ service_data: { op: string; data: string } }][]).map(([m]) => [
+      m.service_data.op,
+      JSON.parse(m.service_data.data),
+    ]);
+    expect(sent).toEqual([
+      ['start', { variant: 'other', recipe_id: '555' }],
+      ['select', { recipe_id: '81696' }],
+    ]);
   });
 
   it('reject without a connection', async () => {

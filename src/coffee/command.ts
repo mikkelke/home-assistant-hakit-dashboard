@@ -8,7 +8,9 @@ import type { PersonKey, Taste } from './model';
 
 export interface CoffeeCommands {
   start: {
-    variant: 'usual' | 'base' | 'tweak';
+    variant: 'usual' | 'base' | 'tweak' | 'other';
+    /** The recipe an `other` start brews. */
+    recipe_id?: string;
     dose?: number;
     ratio?: number;
     grind_size?: number;
@@ -86,4 +88,11 @@ export function sendCoffeeCommand<Op extends CoffeeOp>(op: Op, data: CoffeeComma
   } catch (error) {
     return Promise.reject(error);
   }
+}
+
+/** A tea recipe brews when picked; a coffee recipe becomes the usual instead. */
+export function openRecipe(recipe: { id: string; cup: string | null }, send?: Sender): Promise<unknown> {
+  return recipe.cup === 'Tea'
+    ? sendCoffeeCommand('start', { variant: 'other', recipe_id: recipe.id }, send)
+    : sendCoffeeCommand('select', { recipe_id: recipe.id }, send);
 }

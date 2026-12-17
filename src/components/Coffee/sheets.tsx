@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Icon } from '@iconify/react';
 import { ratioOf, setCupAdjust, useCupAdjust } from '../../coffee/adjust';
-import { ADVISOR_REPLY_MAX, BEAN_NAME_MAX, cleanBeanName, nameableBeans, sendCoffeeCommand } from '../../coffee/command';
+import { ADVISOR_REPLY_MAX, BEAN_NAME_MAX, cleanBeanName, nameableBeans, openRecipe, sendCoffeeCommand } from '../../coffee/command';
 import { BEANS_TOP_UP_G } from '../../coffee/entities';
 import {
   adviceFieldWord,
@@ -146,7 +146,7 @@ export function RecipeRow({
 /** Every recipe in the library. Picking one makes it the recipe the big button brews. */
 export function RecipesSheet({ recipes, usualId, onClose }: { recipes: Recipe[]; usualId: string | null; onClose: () => void }) {
   const pick = (recipe: Recipe) => {
-    if (recipe.id !== usualId) void sendCoffeeCommand('select', { recipe_id: recipe.id }).catch(() => {});
+    if (recipe.id !== usualId) void openRecipe(recipe).catch(() => {});
     onClose();
   };
   return (
