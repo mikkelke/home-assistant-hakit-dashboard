@@ -134,7 +134,7 @@ function FireSheet({
       fire.fault === 'offline'
         ? 'The kitchen smoke alarm has stopped reporting. Mikkel has been told.'
         : fire.fault === 'battery_low'
-          ? 'The kitchen smoke alarm needs a fresh battery soon. Mikkel has been told.'
+          ? 'The kitchen smoke alarm needs a fresh battery soon. It is on the maintenance list.'
           : 'The kitchen smoke alarm is due for its routine test. Mikkel has been told.';
   }
 
