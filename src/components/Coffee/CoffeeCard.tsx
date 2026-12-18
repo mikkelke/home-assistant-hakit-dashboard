@@ -677,12 +677,7 @@ function RecipesTab({
       )}
       {others.length > 0 && <div className='coffee-lab cc-others'>Others</div>}
       {others.map((recipe, index) => (
-        <RecipeRow
-          key={recipe.id}
-          recipe={recipe}
-          index={index}
-          onOpen={() => void openRecipe(recipe).catch(() => {})}
-        />
+        <RecipeRow key={recipe.id} recipe={recipe} index={index} onOpen={() => void openRecipe(recipe).catch(() => {})} />
       ))}
       {isAdmin && (
         <a className='coffee-rrow is-import' href={`${hassUrl ?? ''}${XBLOOM_INTEGRATION_PATH}`} target='_top'>
