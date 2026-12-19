@@ -72,7 +72,7 @@ export const pageFlows: Flow[] = [
     open: { hash: '#body' },
     ready: '.body-now',
     run: async shots => {
-      await shots.scrolling('.body-page-content', 'body', 4);
+      await shots.scrolling('.body-page-content', 'body', 6);
     },
   },
   {
@@ -104,6 +104,21 @@ export const pageFlows: Flow[] = [
       await chart.click({ position: { x: (box?.width ?? 300) * 0.36, y: (box?.height ?? 64) / 2 } });
       await shots.page.locator('.body-phase').evaluate(node => node.scrollIntoView({ block: 'center', behavior: 'instant' }));
       await shots.shot('body-past-leg');
+    },
+  },
+  {
+    name: 'body picked composition',
+    house: { body: 'years' },
+    open: { hash: '#body' },
+    ready: '.body-trend .body-chart',
+    run: async shots => {
+      const chart = shots.page.locator('.body-trend .body-multiple-plot .body-chart').nth(1);
+      await chart.scrollIntoViewIfNeeded();
+      const box = await chart.boundingBox();
+      await chart.click({ position: { x: (box?.width ?? 300) * 0.4, y: (box?.height ?? 90) / 2 } });
+      await shots.page.waitForSelector('.body-trend .body-readout-pick');
+      await shots.page.locator('.body-trend').evaluate(node => node.scrollIntoView({ block: 'start', behavior: 'instant' }));
+      await shots.shot('body-composition-pick');
     },
   },
   {

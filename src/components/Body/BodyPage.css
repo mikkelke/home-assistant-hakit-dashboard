@@ -1,9 +1,11 @@
-/* The body page (#body): Mikkel's scale readings in the Lists page's shell. One scoped accent, indigo, is the weight and
-   whatever a card is about right now; magenta only marks body fat on its swatch; context is the quiet grey. */
+/* The body page (#body): Mikkel's scale readings in the Lists page's shell. Indigo is the weight and the fat-free mass,
+   magenta body fat, amber skeletal muscle (the three pass the dataviz validator together on the card surface); context
+   is the quiet grey. */
 
 .body-page {
   --body-weight: #6b74e8;
   --body-fat: #d9468f;
+  --body-muscle: #c0961f;
   --body-context: color-mix(in srgb, var(--text-3) 40%, transparent);
   position: fixed;
   inset: 0;
@@ -55,28 +57,43 @@
   margin: 0 auto;
   padding: 12px 12px calc(5.5rem + env(safe-area-inset-bottom));
 }
+.body-column {
+  display: contents;
+}
 @media (min-width: 900px) {
   .body-page-content {
     display: grid;
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
     align-content: start;
+    align-items: start;
     max-width: 1100px;
   }
   .body-now {
-    grid-column: 1;
+    grid-column: 1 / -1;
     grid-row: 1;
-  }
-  .body-phase {
-    grid-column: 1;
-    grid-row: 2;
-  }
-  .body-history {
-    grid-column: 2;
-    grid-row: 1 / span 2;
   }
   .body-rhythms {
     grid-column: 1 / -1;
+    grid-row: 4;
+  }
+  .body-column {
+    grid-row: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .body-column.is-left,
+  .body-phase {
+    grid-column: 1;
+  }
+  .body-column.is-right,
+  .body-history {
+    grid-column: 2;
+  }
+  .body-phase,
+  .body-history {
     grid-row: 3;
+    align-self: stretch;
   }
 }
 
@@ -162,6 +179,9 @@
 }
 .body-swatch.is-fat {
   background: var(--body-fat);
+}
+.body-swatch.is-muscle {
+  background: var(--body-muscle);
 }
 
 .body-chips {
@@ -434,6 +454,7 @@
 }
 
 .body-chart {
+  --chart-tone: var(--body-weight);
   display: block;
   width: 100%;
   height: auto;
@@ -459,26 +480,26 @@
   font-weight: 650;
 }
 .body-chart-dot {
-  fill: var(--body-weight);
+  fill: var(--chart-tone);
   opacity: 0.42;
 }
 .body-chart-trend {
   fill: none;
-  stroke: var(--body-weight);
+  stroke: var(--chart-tone);
   stroke-width: 2.25;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 .body-chart-bridge {
   fill: none;
-  stroke: var(--body-weight);
+  stroke: var(--chart-tone);
   stroke-width: 1.5;
   stroke-dasharray: 2 5;
   stroke-linecap: round;
   opacity: 0.55;
 }
 .body-chart-mark {
-  fill: var(--body-weight);
+  fill: var(--chart-tone);
   stroke: var(--surface-card);
   stroke-width: 2.5;
 }
@@ -640,6 +661,448 @@
   .body-week-plot {
     height: 220px;
   }
+}
+
+/* Now: the weighing, how it moved, and fat against fat-free mass. */
+.body-hero-main {
+  display: grid;
+  gap: 14px;
+}
+@container (min-width: 640px) {
+  .body-hero-main {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    align-items: end;
+    gap: 32px;
+  }
+}
+.body-comp-bar,
+.body-split {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  margin-top: 4px;
+}
+.body-comp-bar span,
+.body-split span {
+  min-width: 4px;
+  border-radius: 4px;
+}
+.body-comp-bar .is-fat,
+.body-split .is-fat {
+  --tone: var(--body-fat);
+}
+.body-comp-bar .is-free,
+.body-split .is-free {
+  --tone: var(--body-weight);
+}
+.body-comp-bar span,
+.body-split span {
+  background: var(--tone);
+}
+.body-comp-legend {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.body-comp-legend > span {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  column-gap: 0;
+}
+.body-comp-legend > span:last-child {
+  text-align: right;
+  justify-content: end;
+}
+.body-comp-legend b {
+  font-size: var(--fs-title);
+  font-weight: 650;
+}
+.body-comp-legend em {
+  grid-column: 1 / -1;
+  font-style: normal;
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+.body-comp .body-gauge {
+  margin-top: 6px;
+}
+
+/* Goals: one row per requirement, the status as an icon. */
+.body-goal-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.body-goal {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+}
+.body-goal + .body-goal {
+  border-top: 1px solid var(--line);
+}
+.body-goal:last-child {
+  padding-bottom: 0;
+}
+.body-goal-icon {
+  --tone: var(--text-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tone) var(--tint-glyph), transparent);
+  color: var(--tone);
+  font-size: 18px;
+}
+.body-goal-icon.is-met {
+  --tone: var(--band-cheap);
+}
+.body-goal-icon.is-warn {
+  --tone: var(--band-pricey);
+}
+.body-goal-icon.is-open {
+  --tone: var(--body-fat);
+}
+.body-goal-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.body-goal-text b {
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+.body-goal-text > span:not(.body-goal-bar) {
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.body-goal-bar {
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: var(--surface-chip);
+  overflow: hidden;
+}
+.body-goal-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--body-fat);
+}
+.body-goal-value {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-size: var(--fs-title);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.body-goal-value small {
+  font-size: var(--fs-caption);
+  font-weight: 500;
+  color: var(--text-3);
+}
+
+/* Where the loss went. */
+.body-loss-total {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  font-size: 34px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.body-loss-span {
+  margin-left: 10px;
+  font-size: var(--fs-label);
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--text-2);
+}
+.body-split {
+  height: 28px;
+  margin-top: 12px;
+}
+.body-split span {
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  color: #fff;
+  font-size: var(--fs-caption);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.body-split .is-free {
+  justify-content: flex-end;
+}
+.body-split-legend {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+  font-size: var(--fs-label);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.body-split-legend b,
+.body-split-muscle b {
+  color: var(--text-1);
+  font-weight: 650;
+}
+.body-split-muscle {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-chip);
+  background: var(--surface-chip);
+  font-size: var(--fs-label);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.body-split-muscle b {
+  margin-left: auto;
+}
+.body-message {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-chip);
+  font-size: var(--fs-label);
+  line-height: 1.4;
+  color: var(--text-1);
+  --tone: var(--band-cheap);
+  background: color-mix(in srgb, var(--tone) var(--tint-wash), transparent);
+}
+.body-message.is-note {
+  --tone: var(--band-pricey);
+}
+.body-message svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  font-size: 17px;
+  color: var(--tone);
+}
+
+/* Composition trend: three small multiples on one time axis. */
+.body-readout-latest {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 0;
+}
+.body-readout-values .body-chip-unit {
+  font-weight: 500;
+  color: var(--text-2);
+}
+.body-multiple + .body-multiple {
+  margin-top: 6px;
+}
+.body-multiple-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--text-2);
+}
+.body-multiple-name .body-swatch {
+  margin-right: 2px;
+}
+.body-multiple-plot {
+  position: relative;
+  height: 90px;
+}
+.body-multiple-plot.has-axis {
+  height: 112px;
+}
+.body-multiple-plot .body-chart {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+@media (min-width: 900px) {
+  .body-multiple-plot {
+    height: 110px;
+  }
+  .body-multiple-plot.has-axis {
+    height: 132px;
+  }
+}
+
+/* Skeletal muscle. */
+.body-muscle-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 8px;
+}
+.body-ring {
+  flex-shrink: 0;
+  width: 108px;
+  height: 108px;
+}
+.body-ring-track,
+.body-ring-value {
+  fill: none;
+  stroke-width: 10;
+}
+.body-ring-track {
+  stroke: var(--surface-chip);
+}
+.body-ring-value {
+  stroke: var(--body-muscle);
+  stroke-linecap: round;
+}
+.body-ring-figure {
+  fill: var(--text-1);
+  font-size: 22px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.body-ring-unit {
+  fill: var(--text-2);
+  font-size: 11px;
+}
+.body-muscle-facts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.body-muscle-source {
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+}
+.body-spark {
+  position: relative;
+  height: 64px;
+  margin-top: 10px;
+}
+.body-spark svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.body-spark-dot {
+  fill: var(--body-muscle);
+  opacity: 0.35;
+}
+.body-spark-line {
+  fill: none;
+  stroke: var(--body-muscle);
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Scan against scale. */
+.body-scan-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+.body-scan-tiles > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--radius-tile);
+  background: var(--surface-chip);
+  font-variant-numeric: tabular-nums;
+}
+.body-scan-tiles em {
+  font-style: normal;
+  font-size: var(--fs-caption);
+  color: var(--text-2);
+}
+.body-scan-tiles b {
+  font-size: var(--fs-heading);
+  font-weight: 650;
+}
+.body-scan-tiles span {
+  font-size: var(--fs-caption);
+  color: var(--text-3);
+}
+.body-scan-text {
+  margin: 12px 0 0;
+  font-size: var(--fs-label);
+  line-height: 1.4;
+  color: var(--text-2);
+}
+.body-scan-text b {
+  color: var(--text-1);
+  font-weight: 650;
+}
+.body-marks {
+  position: relative;
+  height: 62px;
+  margin: 8px 14px 0;
+}
+.body-marks-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 29px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-chip);
+}
+/* Labels above the track, the scale's below, so neighbouring marks never share a line. */
+.body-mark {
+  position: absolute;
+  bottom: calc(100% - 37px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  transform: translateX(-50%);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--text-2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.body-mark.is-scale {
+  top: 25px;
+  bottom: auto;
+  flex-direction: column-reverse;
+}
+.body-mark i {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--surface-card);
+  border-radius: 50%;
+  background: var(--tone);
+}
+.body-mark.is-goal {
+  --tone: var(--text-3);
+}
+.body-mark.is-scale {
+  --tone: var(--body-fat);
+}
+.body-mark.is-scan {
+  --tone: var(--text-1);
 }
 
 .body-page-exit {

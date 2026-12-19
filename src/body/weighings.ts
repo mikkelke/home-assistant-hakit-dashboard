@@ -8,6 +8,8 @@ import type { StatisticValue } from '../energy/types';
 export const WEIGHT_STAT = 'sensor.mikkel_weight';
 export const FAT_STAT = 'sensor.mikkel_body_fat';
 export const IMPEDANCE_STAT = 'sensor.mikkel_impedance';
+/** Imported from Huawei Health; it ends where the impedance estimate takes over. */
+export const MUSCLE_STAT = 'huawei_health:mikkel_skeletal_muscle';
 export const LAST_MEASUREMENT_ENTITY = 'sensor.mikkel_last_measurement';
 export const BODY_PERSON = 'person.mikkel';
 
@@ -15,9 +17,11 @@ export interface Weighing {
   ts: number;
   kg: number;
   fatPct: number | null;
+  /** Ohms; only live weighings have it. */
+  ohm?: number | null;
 }
 
-const HOUR_MS = 3_600_000;
+export const HOUR_MS = 3_600_000;
 export const DAY_MS = 24 * HOUR_MS;
 /** A trend segment across a longer gap than this is not drawn: nothing was measured in between. */
 export const GAP_MS = 60 * DAY_MS;
@@ -75,13 +79,26 @@ export function weighingsFromStatistics(
 ): Weighing[] {
   const live = new Set(impedanceRows.map(startMs));
   const fat = new Map(closings(fatRows).map(c => [c.ts, c]));
+  // The sensor keeps its last value, so an hour whose impedance did not change had no reading of its own.
+  const ohm = new Map(closings(impedanceRows).flatMap(c => (c.changed ? [[c.ts, c.value] as const] : [])));
   const out: Weighing[] = [];
   for (const w of closings(weightRows)) {
     const f = fat.get(w.ts);
     if (live.has(w.ts) && !w.changed && !f?.changed) continue;
-    out.push({ ts: w.ts, kg: w.value, fatPct: f ? f.value : null });
+    out.push({ ts: w.ts, kg: w.value, fatPct: f ? f.value : null, ohm: ohm.get(w.ts) ?? null });
   }
   return out;
+}
+
+/** The hourly means of a statistic as points, oldest first. */
+export function meanPoints(rows: readonly StatisticValue[]): TrendPoint[] {
+  const out: TrendPoint[] = [];
+  for (const row of rows) {
+    const ts = startMs(row);
+    const value = num(row.mean);
+    if (Number.isFinite(ts) && value != null) out.push({ ts, value });
+  }
+  return out.sort((a, b) => a.ts - b.ts);
 }
 
 /** Adds the live reading when the statistics have not compiled its hour yet, and gives the latest hour its exact time. */
@@ -149,6 +166,12 @@ export function weeklyRate(points: readonly { ts: number; value: number }[], win
 }
 
 export type BodyRange = '3m' | '1y' | 'all';
+
+export const BODY_RANGES: { key: BodyRange; label: string }[] = [
+  { key: '3m', label: '3M' },
+  { key: '1y', label: '1Y' },
+  { key: 'all', label: 'All' },
+];
 
 export const RANGE_MS: Record<Exclude<BodyRange, 'all'>, number> = {
   '3m': 92 * DAY_MS,

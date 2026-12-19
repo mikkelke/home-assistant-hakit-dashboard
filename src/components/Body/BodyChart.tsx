@@ -1,4 +1,4 @@
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { formatDecimal } from '../../utils/format';
 import { GAP_MS, type TrendPoint } from '../../body/weighings';
 import { PAD_B, PAD_L, PAD_R, PAD_T, xTicks, yScale } from '../../body/chartScale';
@@ -26,11 +26,28 @@ interface BodyChartProps {
   label: string;
   /** A dashed level line at `value` from `fromTs` to the right edge, with a hollow dot where it starts. */
   reference?: ChartReference;
+  /** Colour of the readings and the line; the weight's indigo by default. */
+  tone?: string;
+  /** Month or year labels under the plot. */
+  axis?: boolean;
 }
 
 /** The weight over time: the readings as dots and the trend as a line, with the y labels on the right. Tapping or
  * dragging picks the nearest reading; tapping it again lets go. */
-export function BodyChart({ points, trend, domain, width, height, dense, selected, onSelect, label, reference }: BodyChartProps) {
+export function BodyChart({
+  points,
+  trend,
+  domain,
+  width,
+  height,
+  dense,
+  selected,
+  onSelect,
+  label,
+  reference,
+  tone,
+  axis = true,
+}: BodyChartProps) {
   const [from, to] = domain;
   const visible = points.filter(p => p.ts >= from && p.ts <= to);
   const firstIn = trend.findIndex(p => p.ts >= from);
@@ -43,7 +60,8 @@ export function BodyChart({ points, trend, domain, width, height, dense, selecte
   ]);
 
   const plotW = width - PAD_L - PAD_R;
-  const plotH = height - PAD_T - PAD_B;
+  const padB = axis ? PAD_B : PAD_T;
+  const plotH = height - PAD_T - padB;
   const x = (ts: number) => PAD_L + ((ts - from) / Math.max(1, to - from)) * plotW;
   const y = (v: number) => PAD_T + (1 - (v - lo) / Math.max(1e-6, hi - lo)) * plotH;
 
@@ -88,6 +106,7 @@ export function BodyChart({ points, trend, domain, width, height, dense, selecte
       role='img'
       data-interactive='true'
       aria-label={label}
+      style={tone ? ({ '--chart-tone': tone } as CSSProperties) : undefined}
       onPointerDown={event => pick(event, true)}
       onPointerMove={event => event.buttons === 1 && pick(event, false)}
     >
@@ -99,11 +118,12 @@ export function BodyChart({ points, trend, domain, width, height, dense, selecte
           </text>
         </g>
       ))}
-      {xTicks(domain).map(t => (
-        <text key={t.ts} className='body-chart-xlabel' x={x(t.ts)} y={height - 6} textAnchor='middle'>
-          {t.label}
-        </text>
-      ))}
+      {axis &&
+        xTicks(domain).map(t => (
+          <text key={t.ts} className='body-chart-xlabel' x={x(t.ts)} y={height - 6} textAnchor='middle'>
+            {t.label}
+          </text>
+        ))}
       {level && (
         <g>
           <line className='body-chart-level' x1={x(level.fromTs)} x2={width - PAD_R} y1={y(level.value)} y2={y(level.value)} />
@@ -111,13 +131,13 @@ export function BodyChart({ points, trend, domain, width, height, dense, selecte
           <text
             className='body-chart-level-label'
             x={x(level.fromTs) + 9}
-            y={readingsAbove ? Math.min(y(level.value) + 15, height - PAD_B - 2) : y(level.value) - 8}
+            y={readingsAbove ? Math.min(y(level.value) + 15, height - padB - 2) : y(level.value) - 8}
           >
             {level.label}
           </text>
         </g>
       )}
-      {sel && <line className='body-chart-guide' x1={x(sel.ts)} x2={x(sel.ts)} y1={PAD_T - 4} y2={height - PAD_B} />}
+      {sel && <line className='body-chart-guide' x1={x(sel.ts)} x2={x(sel.ts)} y1={PAD_T - 4} y2={height - padB} />}
       {visible.map(p => (
         <circle key={p.ts} className='body-chart-dot' cx={x(p.ts)} cy={y(p.value)} r={r} />
       ))}

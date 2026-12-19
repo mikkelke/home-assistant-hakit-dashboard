@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { StatisticValue } from '../../energy/types';
-import { bodyModel, ownWeighings, trend, weeklyRate, weighingsFromStatistics, withLiveReading, type Weighing } from '../weighings';
+import {
+  bodyModel,
+  meanPoints,
+  ownWeighings,
+  trend,
+  weeklyRate,
+  weighingsFromStatistics,
+  withLiveReading,
+  type Weighing,
+} from '../weighings';
 
 const H = 3_600_000;
 const D = 24 * H;
@@ -34,6 +43,22 @@ describe('weighingsFromStatistics', () => {
     const f = [row(T0, 21), row(T0 + H, 21.2, 21, 21.4)];
     const out = weighingsFromStatistics(w, f, w);
     expect(out.map(x => x.fatPct)).toEqual([21, 21.4]);
+  });
+});
+
+describe('impedance and means', () => {
+  it('gives live weighings the impedance the hour closed on, and none when it did not change', () => {
+    const w = [row(T0 - 10 * D, 81), row(T0, 80), row(T0 + H, 80.4, 80, 80.4), row(T0 + 2 * H, 80.6, 80.4, 80.6)];
+    const f = w.map(r => row(r.start, 21));
+    const ohm = [row(T0, 470), row(T0 + H, 462, 462, 470), row(T0 + 2 * H, 462)];
+    expect(weighingsFromStatistics(w, f, ohm).map(x => x.ohm)).toEqual([null, 470, 462, null]);
+  });
+
+  it('turns hourly means into points, oldest first', () => {
+    expect(meanPoints([row(T0 + H, 31), { start: T0, end: T0 + H, mean: null }, row(T0, 30.5)])).toEqual([
+      { ts: T0, value: 30.5 },
+      { ts: T0 + H, value: 31 },
+    ]);
   });
 });
 

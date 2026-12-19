@@ -1,4 +1,5 @@
-import { FAT_STAT, IMPEDANCE_STAT, LAST_MEASUREMENT_ENTITY, WEIGHT_STAT } from '../../src/body/weighings';
+import { FAT_STAT, IMPEDANCE_STAT, LAST_MEASUREMENT_ENTITY, MUSCLE_STAT, WEIGHT_STAT } from '../../src/body/weighings';
+import { BODY_PROFILE_KEY } from '../../src/body/composition';
 import type { HouseBuilder } from './builder';
 import { DAY, HOUR, MINUTE, iso, rng } from './time';
 import type { StatSource } from './types';
@@ -120,15 +121,42 @@ function rows(values: ReadonlyArray<readonly [number, number]>): StatSource {
   };
 }
 
-/** The scale's sensors and their statistics, with made-up readings. */
+/** A made-up person: none of these are anyone's real numbers. */
+const PROFILE = {
+  height_cm: 180,
+  birth_year: 1990,
+  skeletal_muscle_offset_kg: -2.5,
+  goals: { fat_pct_below: 17, weight_kg_below: 88 },
+  scan: { date: '2023-03-14', fat_pct: 25.4, fat_kg: 22.6, lean_kg: 63.1, bone_kg: 3.3 },
+};
+
+/** Skeletal muscle comes from the imported history until this long ago, and from impedance after it. */
+const LIVE_MS = 50 * DAY;
+
+/** The resistance that gives `muscleKg` under the page's impedance equation with the made-up profile. */
+function ohmFor(muscleKg: number, ts: number): number {
+  const age = new Date(ts).getUTCFullYear() - PROFILE.birth_year;
+  const rest = 3.825 - 0.071 * age + 5.102 + PROFILE.skeletal_muscle_offset_kg;
+  return Math.round((0.401 * PROFILE.height_cm ** 2) / (muscleKg - rest));
+}
+
+/** The scale's sensors and their statistics, with made-up readings. Only the long scenarios have a body profile. */
 export function addBody(h: HouseBuilder, scenario: BodyScenario): void {
   const list = readings(h.now, PLANS[scenario](h.now));
   const last = list[list.length - 1];
   const ago = Math.round((h.now - last.ts) / MINUTE);
+  const next = rng(41);
+  const muscle = list.map(r => 34 + (r.kg - 88) * 0.12 + (next() - 0.5) * 0.8);
+  const liveFrom = h.now - LIVE_MS;
+  const ohm = list.map((r, i) => [r.ts, ohmFor(muscle[i], r.ts)] as const).filter(([ts]) => ts >= liveFrom);
   h.statistics[WEIGHT_STAT] = rows(list.map(r => [r.ts, r.kg]));
   h.statistics[FAT_STAT] = rows(list.map(r => [r.ts, r.fat]));
+  h.statistics[IMPEDANCE_STAT] = rows(ohm);
+  h.statistics[MUSCLE_STAT] = rows(list.flatMap((r, i) => (r.ts < liveFrom ? [[r.ts, tenth(muscle[i])] as const] : [])));
+  if (scenario !== 'weeks') h.systemData[BODY_PROFILE_KEY] = PROFILE;
   h.put(WEIGHT_STAT, last.kg, { friendly_name: 'Weight', unit_of_measurement: 'kg', state_class: 'measurement' }, { ago });
   h.put(FAT_STAT, last.fat, { friendly_name: 'Body fat', unit_of_measurement: '%', state_class: 'measurement' }, { ago });
-  h.put(IMPEDANCE_STAT, 470, { friendly_name: 'Impedance', unit_of_measurement: 'Ω', state_class: 'measurement' }, { ago });
+  const lastOhm = ohm[ohm.length - 1]?.[1] ?? 470;
+  h.put(IMPEDANCE_STAT, lastOhm, { friendly_name: 'Impedance', unit_of_measurement: 'Ω', state_class: 'measurement' }, { ago });
   h.put(LAST_MEASUREMENT_ENTITY, iso(last.ts), { friendly_name: 'Last measurement', device_class: 'timestamp' }, { ago });
 }

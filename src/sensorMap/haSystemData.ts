@@ -1,8 +1,10 @@
+import type { BODY_PROFILE_KEY } from '../body/composition';
 import type { TODO_LISTS_KEY } from '../todo/visibility';
 import type { SystemKey as SensorMapKey } from './mapDoc';
 
-/** A document of Home Assistant's frontend system store that the dashboard keeps: the sensor map's three, and the to-do list visibility. */
-export type SystemDataKey = SensorMapKey | typeof TODO_LISTS_KEY;
+/** A document of Home Assistant's frontend system store that the dashboard uses: the sensor map's three, the to-do list
+ * visibility, and the body page's profile. */
+export type SystemDataKey = SensorMapKey | typeof TODO_LISTS_KEY | typeof BODY_PROFILE_KEY;
 
 type Message = { type: string; [key: string]: unknown };
 

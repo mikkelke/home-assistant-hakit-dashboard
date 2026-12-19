@@ -3,7 +3,9 @@ import { Icon } from '@iconify/react';
 import { useSwipeToClose } from '../../hooks';
 import { useNowMs } from '../../hooks/useNowMs';
 import { formatDecimal } from '../../utils/format';
-import { DAY_MS, bodyModel, rangeDomain, trend, type BodyRange, type Weighing } from '../../body/weighings';
+import { BODY_RANGES, DAY_MS, bodyModel, rangeDomain, trend, type BodyRange, type TrendPoint, type Weighing } from '../../body/weighings';
+import { bodySnapshot, compositionPoints, type BodyProfile } from '../../body/composition';
+import { useBodyProfile } from '../../body/useBodyProfile';
 import { bodyInsights, type BodyInsights } from '../../body/insights';
 import { useWeighings } from '../../body/useWeighings';
 import { useChartSize } from '../../body/useChartSize';
@@ -11,7 +13,8 @@ import { monthYearLabel, selectedLeftPct, whenLabel } from '../../body/chartScal
 import { useIsBodyOwner } from '../../body/useIsBodyOwner';
 import { BodyChart } from './BodyChart';
 import { PhaseCard } from './PhaseCard';
-import { SwingGauge } from './SwingGauge';
+import { Segment } from './Segment';
+import { CompositionHero, CompositionTrendCard, GoalsCard, LossCard, MuscleCard, ScanCard } from './CompositionCards';
 import { WeekBars } from './WeekBars';
 import { YearChart } from './YearChart';
 import '../Appliance/Appliance.css';
@@ -20,12 +23,6 @@ import './BodyPage.css';
 interface BodyPageProps {
   onClose: () => void;
 }
-
-const RANGES: { key: BodyRange; label: string }[] = [
-  { key: '3m', label: '3M' },
-  { key: '1y', label: '1Y' },
-  { key: 'all', label: 'All' },
-];
 
 const MIN_WEEKDAYS = 3;
 const MIN_YEAR_LINES = 2;
@@ -36,53 +33,6 @@ function Note({ icon, children, spin }: { icon: string; children?: ReactNode; sp
       <Icon icon={icon} className={spin ? 'appliance-spin' : undefined} aria-hidden='true' />
       {children}
     </p>
-  );
-}
-
-interface NowCardProps {
-  latest: Weighing;
-  trendNow: number;
-  insights: BodyInsights;
-  nowMs: number;
-}
-
-function NowCard({ latest, trendNow, insights, nowMs }: NowCardProps) {
-  const { offset, swing, since, firstYear } = insights;
-  return (
-    <section className='body-card body-now' aria-label='Weight'>
-      <div className='body-hero-top'>
-        <span className='body-caption'>Weight</span>
-        <span className='body-chip is-quiet'>
-          <Icon icon='mdi:scale-bathroom' aria-hidden='true' />
-          {whenLabel(latest.ts, nowMs)}
-        </span>
-      </div>
-      <div className='body-figure'>
-        {formatDecimal(latest.kg, 1)}
-        <span className='body-figure-unit'>kg</span>
-      </div>
-      <div className='body-trendline'>
-        <span>
-          <span className='body-swatch is-weight' aria-hidden='true' />
-          Trend {formatDecimal(trendNow, 1)} kg
-        </span>
-        {latest.fatPct != null && (
-          <span>
-            <span className='body-swatch is-fat' aria-hidden='true' />
-            Fat {formatDecimal(latest.fatPct, 1)} %
-          </span>
-        )}
-      </div>
-      {offset != null && swing != null && <SwingGauge offset={offset} swing={swing} />}
-      {since && (
-        <div className='body-chips'>
-          <span className='body-chip'>
-            <Icon icon={since.direction === 'down' ? 'mdi:arrow-collapse-down' : 'mdi:arrow-collapse-up'} aria-hidden='true' />
-            {since.direction === 'down' ? 'Lowest' : 'Highest'} since {since.ts == null ? firstYear : monthYearLabel(since.ts)}
-          </span>
-        </div>
-      )}
-    </section>
   );
 }
 
@@ -128,20 +78,7 @@ function HistoryCard({ weighings, insights, trendNow, nowMs }: HistoryCardProps)
     <section className='body-card body-history' aria-label='Weight history'>
       <div className='body-history-head'>
         <span className='body-caption'>Since {firstYear}</span>
-        <div className='body-segment' role='tablist' aria-label='Range'>
-          {RANGES.map(r => (
-            <button
-              key={r.key}
-              type='button'
-              role='tab'
-              aria-selected={range === r.key}
-              className={range === r.key ? 'is-active' : undefined}
-              onClick={() => pickRange(r.key)}
-            >
-              {r.label}
-            </button>
-          ))}
-        </div>
+        <Segment options={BODY_RANGES} value={range} onChange={pickRange} label='Range' />
       </div>
 
       <div className='body-readout' aria-live='polite'>
@@ -209,16 +146,35 @@ function RhythmsCard({ insights }: { insights: BodyInsights }) {
   );
 }
 
-export function BodyContent({ weighings, nowMs }: { weighings: Weighing[]; nowMs: number }) {
+interface BodyContentProps {
+  weighings: Weighing[];
+  muscleHistory: TrendPoint[];
+  /** Null hides the cards that need the height, goals or scan. */
+  profile: BodyProfile | null;
+  nowMs: number;
+}
+
+export function BodyContent({ weighings, muscleHistory, profile, nowMs }: BodyContentProps) {
   const model = useMemo(() => bodyModel(weighings), [weighings]);
   const insights = useMemo(() => bodyInsights(weighings, model.weightTrend), [weighings, model.weightTrend]);
+  const points = useMemo(() => compositionPoints(weighings, muscleHistory, profile?.muscle ?? null), [weighings, muscleHistory, profile]);
+  const snapshot = useMemo(() => bodySnapshot(points, nowMs), [points, nowMs]);
   const latest = model.latest;
-  if (!latest) return <Note icon='mdi:scale-bathroom'>No weighings yet</Note>;
+  if (!latest || !snapshot) return <Note icon='mdi:scale-bathroom'>No weighings yet</Note>;
   const trendNow = model.weightTrend[model.weightTrend.length - 1]?.value ?? latest.kg;
 
   return (
     <>
-      <NowCard latest={latest} trendNow={trendNow} insights={insights} nowMs={nowMs} />
+      <CompositionHero snapshot={snapshot} insights={insights} nowMs={nowMs} />
+      <div className='body-column is-left'>
+        <GoalsCard points={points} snapshot={snapshot} profile={profile} nowMs={nowMs} />
+        <LossCard snapshot={snapshot} />
+        <MuscleCard points={points} snapshot={snapshot} nowMs={nowMs} />
+      </div>
+      <div className='body-column is-right'>
+        <CompositionTrendCard points={points} nowMs={nowMs} />
+        <ScanCard points={points} snapshot={snapshot} profile={profile} nowMs={nowMs} />
+      </div>
       <PhaseCard insights={insights} nowMs={nowMs} />
       <HistoryCard weighings={weighings} insights={insights} trendNow={trendNow} nowMs={nowMs} />
       <RhythmsCard insights={insights} />
@@ -226,10 +182,11 @@ export function BodyContent({ weighings, nowMs }: { weighings: Weighing[]; nowMs
   );
 }
 
-/** The `#body` page: Mikkel's weight and body fat from the bathroom scale, back to 2018. Only he sees it. */
+/** The `#body` page: Mikkel's weight, body fat and skeletal muscle from the bathroom scale, back to 2018. Only he sees it. */
 export function BodyPage({ onClose }: BodyPageProps) {
   const owner = useIsBodyOwner();
   const state = useWeighings();
+  const profile = useBodyProfile();
   const nowMs = useNowMs();
   const swipe = useSwipeToClose(onClose);
   const onPage = (handler: ((e: TouchEvent) => void) | undefined) =>
@@ -240,9 +197,9 @@ export function BodyPage({ onClose }: BodyPageProps) {
   }, [owner, onClose]);
 
   let content: ReactNode;
-  if (owner !== true || state.status === 'loading') content = <Note icon='mdi:loading' spin />;
+  if (owner !== true || state.status === 'loading' || profile === undefined) content = <Note icon='mdi:loading' spin />;
   else if (state.status === 'error') content = <Note icon='mdi:alert-circle-outline'>Could not load the weighings</Note>;
-  else content = <BodyContent weighings={state.weighings} nowMs={nowMs} />;
+  else content = <BodyContent weighings={state.weighings} muscleHistory={state.muscleHistory} profile={profile} nowMs={nowMs} />;
 
   return (
     <div
