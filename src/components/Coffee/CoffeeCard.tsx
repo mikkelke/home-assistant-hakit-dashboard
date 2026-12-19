@@ -194,8 +194,8 @@ function IdleBrew({
 }) {
   const { state, baseline, beans, brews, recipes, advice } = data;
   const brew = useBrewStart(state, usualRecipe(recipes), advice, nowMs, choice);
-  const { adjust, cup, trial, water, recipe, onUsual, needsPick, pick } = brew;
-  const bag = tileBeans(beans, pick);
+  const { adjust, cup, trial, water, recipe, onUsual, needsPick, ask, isTea, pick } = brew;
+  const bag = isTea ? null : tileBeans(beans, pick);
   const shownAdvice = advisorShown(advice) ? advice : null;
   const last = brews?.brews[0] ?? null;
   const { data: recent } = useCoffeeRecent(true, last?.id ?? null);
@@ -254,7 +254,7 @@ function IdleBrew({
         <span className='coffee-lab'>{adjust ? 'Selected · adjusted' : 'Selected'}</span>
         <span className={needsPick ? 'cc-usual-ask' : undefined}>
           {needsPick
-            ? 'Pick beans first'
+            ? ask
             : [
                 recipe ? `${recipe.pours.length} pours` : null,
                 timeS != null ? `≈${formatMinSec(timeS)}` : null,
@@ -269,20 +269,21 @@ function IdleBrew({
         mode='idle'
         height={116}
         className='cc-chart'
-        label={onUsual ? 'The usual: its plan and band' : recipe ? `${recipe.name}: its plan` : 'No beans picked, nothing planned'}
+        label={onUsual ? 'The usual: its plan and band' : recipe ? `${recipe.name}: its plan` : 'Nothing picked, nothing planned'}
         {...inputs}
       />
       <div className={needsPick ? 'coffee-chips cc-chips cc-chips-ask' : 'coffee-chips cc-chips'}>
-        {cup?.doseG != null && <Chip glyph={<Glyph name='bean' />}>{cup.doseG} g</Chip>}
+        {cup?.doseG != null &&
+          (isTea ? <Chip icon='mdi:leaf'>{cup.doseG} g</Chip> : <Chip glyph={<Glyph name='bean' />}>{cup.doseG} g</Chip>)}
         {cup?.ratio && <Chip>{cup.ratio}</Chip>}
         {cup?.totalMl != null && <Chip icon='mdi:water-outline'>{Math.round(cup.totalMl)} ml</Chip>}
-        {adjust && cup?.pours[0]?.tempC != null && <Chip icon='mdi:thermometer'>{Math.round(cup.pours[0].tempC)}°</Chip>}
+        {(adjust || isTea) && cup?.pours[0]?.tempC != null && <Chip icon='mdi:thermometer'>{Math.round(cup.pours[0].tempC)}°</Chip>}
         {trial && !adjust ? (
           <Chip icon='mdi:creation' tone='pur'>
             Grind {trial.to}
           </Chip>
         ) : (
-          cup?.grind != null && <Chip>Grind {cup.grind}</Chip>
+          !isTea && cup?.grind != null && <Chip>Grind {cup.grind}</Chip>
         )}
       </div>
       {shownAdvice && shownAdvice.status !== 'trial_brewed' && (
@@ -482,10 +483,9 @@ function deltaChip(label: string, value: string, delta: number | null, unit: str
   );
 }
 
-function ReadyBrew({ data, nowMs }: { data: CardData; nowMs: number }) {
+function ReadyBrew({ data, nowMs, choice }: { data: CardData; nowMs: number; choice: BeanChoice }) {
   const { state, live, brews, advice, beans } = data;
   const { baseline, foreign } = brewBaseline(state, data.baseline);
-  const choice = useBeanChoice(beans, data.recipes, true);
   const brew = useBrewStart(state, usualRecipe(data.recipes), advice, nowMs, choice);
   const record = brews?.brews.find(item => item.id === state.brewId) ?? null;
   const cup = live ? series(live.cup, live.stepS) : null;
@@ -630,11 +630,14 @@ function RecipesTab({
   isAdmin,
   hassUrl,
   onTweak,
+  onTea,
 }: {
   data: CardData;
   isAdmin: boolean;
   hassUrl: string | null;
   onTweak: () => void;
+  /** A tea picked here goes before the hold on the Brew tab. */
+  onTea: (recipeId: string) => void;
 }) {
   const { recipes, baseline } = data;
   const usual = usualRecipe(recipes);
@@ -677,7 +680,7 @@ function RecipesTab({
       )}
       {others.length > 0 && <div className='coffee-lab cc-others'>Others</div>}
       {others.map((recipe, index) => (
-        <RecipeRow key={recipe.id} recipe={recipe} index={index} onOpen={() => void openRecipe(recipe).catch(() => {})} />
+        <RecipeRow key={recipe.id} recipe={recipe} index={index} onOpen={() => void openRecipe(recipe, onTea).catch(() => {})} />
       ))}
       {isAdmin && (
         <a className='coffee-rrow is-import' href={`${hassUrl ?? ''}${XBLOOM_INTEGRATION_PATH}`} target='_top'>
@@ -728,7 +731,7 @@ export function CoffeeCard({ onOpenStage }: CoffeeCardProps) {
   const view = state ? brewView(state, staleFromS(live, state, nowMs) != null) : 'idle';
   const brewing = view === 'live' || view === 'paused' || view === 'stale';
   const ready = view === 'ready';
-  const picking = !collapsed && tab === 'brew' && !brewing && !ready;
+  const picking = !collapsed && tab === 'brew' && !brewing;
   const choice = useBeanChoice(beans, recipes, picking);
   const connected = useRef<string | null>(null);
   const connectWanted = state != null && wantsConnect(state);
@@ -804,13 +807,22 @@ export function CoffeeCard({ onOpenStage }: CoffeeCardProps) {
             (brewing ? (
               <LiveBrew data={data} nowMs={nowMs} />
             ) : ready ? (
-              <ReadyBrew data={data} nowMs={nowMs} />
+              <ReadyBrew data={data} nowMs={nowMs} choice={choice} />
             ) : (
               <IdleBrew data={data} nowMs={nowMs} choice={choice} onSheet={setSheet} />
             ))}
           {tab === 'history' && <HistoryTab data={data} nowMs={nowMs} />}
           {tab === 'recipes' && (
-            <RecipesTab data={data} isAdmin={viewer.isAdmin === true} hassUrl={hassUrl} onTweak={() => setSheet('tweak')} />
+            <RecipesTab
+              data={data}
+              isAdmin={viewer.isAdmin === true}
+              hassUrl={hassUrl}
+              onTweak={() => setSheet('tweak')}
+              onTea={recipeId => {
+                choice.pickTea(recipeId);
+                setTab('brew');
+              }}
+            />
           )}
           <div className='cc-foot'>
             {maintWord && (
@@ -834,7 +846,7 @@ export function CoffeeCard({ onOpenStage }: CoffeeCardProps) {
               className='cc-ibtn'
               onClick={() => setSheet('tweak')}
               aria-label='Adjust cup'
-              disabled={picking && !brewBasis(usualRecipe(recipes), choice.bags, choice.pick).onUsual}
+              disabled={picking && !ready && !brewBasis(usualRecipe(recipes), choice.bags, choice.pick, choice.tea).onUsual}
             >
               <Icon icon='mdi:tune-variant' />
             </button>

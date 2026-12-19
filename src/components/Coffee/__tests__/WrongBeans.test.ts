@@ -121,6 +121,21 @@ describe('the wrong-beans correction', () => {
     expect(chip()?.getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('is not there for a tea, which has no beans to correct', () => {
+    entities.current = {
+      'sensor.coffee_recipes': {
+        entity_id: 'sensor.coffee_recipes',
+        state: 'Daybreak',
+        attributes: { v: '1', usual_id: 'r1', recipes: [{ id: 't1', name: 'Black tea', cup: 'Tea' }] },
+      },
+    };
+    act(() => root.render(createElement(WrongBeans, { brew: { ...brewAt(3, null), recipeName: 'Black tea' }, beans: TWO, nowMs: NOW })));
+    expect(chip()).toBeNull();
+    act(() => root.render(createElement(WrongBeans, { brew: { ...brewAt(3, null), recipeName: 'Daybreak' }, beans: TWO, nowMs: NOW })));
+    expect(chip()).not.toBeNull();
+    entities.current = {};
+  });
+
   it('folds away without sending anything when the chip is tapped again', () => {
     show(brewAt(3));
     tap(chip());

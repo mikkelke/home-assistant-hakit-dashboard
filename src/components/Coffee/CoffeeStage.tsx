@@ -220,7 +220,12 @@ function StageStart({ brew, recipes }: { brew: BrewStart; recipes: CoffeeRecipes
       />
       {sheet === 'tweak' && <AdjustSheet recipe={usual} onClose={() => setSheet(null)} />}
       {sheet === 'recipes' && (
-        <RecipesSheet recipes={recipes?.recipes ?? []} usualId={recipes?.usualId ?? null} onClose={() => setSheet(null)} />
+        <RecipesSheet
+          recipes={recipes?.recipes ?? []}
+          usualId={recipes?.usualId ?? null}
+          onTea={brew.pickTea}
+          onClose={() => setSheet(null)}
+        />
       )}
     </>
   );
@@ -229,8 +234,8 @@ function StageStart({ brew, recipes }: { brew: BrewStart; recipes: CoffeeRecipes
 function IdleSide({ data, nowMs, choice }: { data: StageData; nowMs: number; choice: BeanChoice }) {
   const { state, beans, recipes, advice, brews } = data;
   const brew = useBrewStart(state, usualRecipe(recipes), advice, nowMs, choice);
-  const { adjust, cup, trial, base, recipe, onUsual, needsPick, pick } = brew;
-  const bag = tileBeans(beans, pick);
+  const { adjust, cup, trial, base, recipe, onUsual, needsPick, ask, isTea, pick } = brew;
+  const bag = isTea ? null : tileBeans(beans, pick);
   const [sheet, setSheet] = useState<'beans' | 'water' | null>(null);
   const shownAdvice = advisorShown(advice) ? advice : null;
   const brewsLeft = bag?.brewsLeft;
@@ -242,10 +247,11 @@ function IdleSide({ data, nowMs, choice }: { data: StageData; nowMs: number; cho
       <Tile className='cs-usual'>
         <span className='coffee-lab'>{adjust ? 'Selected · adjusted for this cup' : 'Selected'}</span>
         <h3 className={needsPick ? 'cs-usual-ask' : undefined}>
-          {needsPick ? 'Pick beans first' : usualTitle(recipe, pick?.bag ?? beans)}
+          {needsPick ? ask : isTea ? (recipe?.name ?? 'Tea') : usualTitle(recipe, pick?.bag ?? beans)}
         </h3>
         <div className={needsPick ? 'cs-chips cs-chips-ask' : 'cs-chips'}>
-          {cup?.doseG != null && <Chip glyph={<Glyph name='bean' />}>{cup.doseG} g</Chip>}
+          {cup?.doseG != null &&
+            (isTea ? <Chip icon='mdi:leaf'>{cup.doseG} g</Chip> : <Chip glyph={<Glyph name='bean' />}>{cup.doseG} g</Chip>)}
           {cup?.ratio && <Chip>{cup.ratio}</Chip>}
           {cup?.totalMl != null && <Chip icon='mdi:water-outline'>{Math.round(cup.totalMl)} ml</Chip>}
           {cup?.pours[0]?.tempC != null && <Chip icon='mdi:thermometer'>{Math.round(cup.pours[0].tempC)}°</Chip>}
@@ -254,7 +260,7 @@ function IdleSide({ data, nowMs, choice }: { data: StageData; nowMs: number; cho
               Grind {trial.to}
             </Chip>
           ) : (
-            cup?.grind != null && <Chip>Grind {cup.grind}</Chip>
+            !isTea && cup?.grind != null && <Chip>Grind {cup.grind}</Chip>
           )}
           {!trial && plannedS != null && <Chip icon='mdi:clock-outline'>≈ {formatMinSec(plannedS)}</Chip>}
         </div>
@@ -615,7 +621,7 @@ function StageBody({ data, mode, nowMs, phone }: { data: StageData; mode: BrewVi
   const usual = usualRecipe(data.recipes);
   const idle = mode === 'idle';
   const choice = useBeanChoice(data.beans, data.recipes, idle);
-  const basis = brewBasis(usual, choice.bags, choice.pick);
+  const basis = brewBasis(usual, choice.bags, choice.pick, choice.tea);
   const own = brewBaseline(state, data.baseline);
   const baseline = idle ? (basis.onUsual ? data.baseline : null) : own.baseline;
   const foreign = !idle && own.foreign;
@@ -687,7 +693,7 @@ function StageBody({ data, mode, nowMs, phone }: { data: StageData; mode: BrewVi
           className='cs-chartbox'
           look={phone ? LOOK_STAGE_PHONE : LOOK_STAGE}
           mode={chartMode}
-          label={`Brew chart, ${phaseWord(state) ?? (choice.bags.length > 0 ? (basis.recipe?.name ?? 'no beans picked') : 'the usual')}`}
+          label={`Brew chart, ${phaseWord(state) ?? (choice.bags.length > 0 || basis.tea ? (basis.recipe?.name ?? 'nothing picked') : 'the usual')}`}
           {...inputs}
           nowS={headS}
           pour={state.pour}

@@ -4,6 +4,7 @@ import { formatHomeClock, homeDayKey, homeDayStartMs, homeWallTime } from '../en
 import type { HouseUpcomingRow } from '../home/houseUpcoming';
 import {
   personName,
+  TEA_CUP,
   usualRecipe,
   type BandVerdict,
   type CoffeeBag,
@@ -103,6 +104,23 @@ export function bagBrews(beans: Pick<CoffeeBeans, 'bags'> | null, recipes: Pick<
     }));
 }
 
+/** A tea recipe: brewed from the tea insert, never from a bag of beans. */
+export const isTea = (recipe: Pick<Recipe, 'cup'> | null | undefined): boolean => recipe?.cup === TEA_CUP;
+
+/** The library's teas, by name. */
+export function teaRecipes(recipes: Pick<CoffeeRecipes, 'recipes'> | null): Recipe[] {
+  return (recipes?.recipes ?? []).filter(isTea).sort((a, b) => a.name.localeCompare(b.name, 'en'));
+}
+
+/** The brew was one of the library's teas, going by the recipe it names. */
+export const brewedTea = (brew: { recipeName: string | null } | null, recipes: Pick<CoffeeRecipes, 'recipes'> | null): boolean =>
+  brew?.recipeName != null && teaRecipes(recipes).some(recipe => recipe.name === brew.recipeName);
+
+/** Tea picked instead of beans: the Tea card is on, with the tea under it once one is picked. */
+export interface TeaPick {
+  recipe: Recipe | null;
+}
+
 /** What a bag brews is named as its recipe is, else as the beans are. */
 export const bagName = (pick: Pick<BagBrew, 'bag' | 'recipe'>): string => pick.recipe?.name ?? pick.bag.beanName;
 
@@ -112,15 +130,21 @@ export interface BrewBasis {
   recipe: Recipe | null;
   /** The cup is the usual's: its baseline, held adjustment and queued trial apply. */
   onUsual: boolean;
-  /** Two or more bags are open and none is picked yet. */
+  /** Two or more bags are open and none is picked yet, or Tea is on and no tea is picked yet. */
   asking: boolean;
+  /** The cup is a tea: no beans, no baseline. */
+  tea: boolean;
 }
 
-/** The usual where there is nothing to pick, nothing before a pick, the picked bag's recipe after it. */
-export function brewBasis(usual: Recipe | null, bags: readonly BagBrew[], pick: BagBrew | null): BrewBasis {
-  if (bags.length === 0) return { recipe: usual, onUsual: true, asking: false };
-  if (!pick) return { recipe: null, onUsual: false, asking: true };
-  return pick.usual ? { recipe: usual, onUsual: true, asking: false } : { recipe: pick.recipe, onUsual: false, asking: false };
+/** The usual where there is nothing to pick, nothing before a pick, the picked bag's recipe after it. With Tea on, the
+ * picked tea, and nothing before one is picked. */
+export function brewBasis(usual: Recipe | null, bags: readonly BagBrew[], pick: BagBrew | null, tea: TeaPick | null = null): BrewBasis {
+  if (tea) return { recipe: tea.recipe, onUsual: false, asking: tea.recipe == null, tea: true };
+  if (bags.length === 0) return { recipe: usual, onUsual: true, asking: false, tea: false };
+  if (!pick) return { recipe: null, onUsual: false, asking: true, tea: false };
+  return pick.usual
+    ? { recipe: usual, onUsual: true, asking: false, tea: false }
+    : { recipe: pick.recipe, onUsual: false, asking: false, tea: false };
 }
 
 /** The recipe a brew runs: the one its id names in the library. A brew that names none is taken for the usual unless it is

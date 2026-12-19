@@ -483,6 +483,9 @@ export function parseCoffeeBrews(entity: CoffeeEntity): CoffeeBrews | null {
   };
 }
 
+/** The cup the xBloom library gives its tea recipes. */
+export const TEA_CUP = 'Tea';
+
 export interface Recipe {
   id: string;
   name: string;

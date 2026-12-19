@@ -143,10 +143,21 @@ export function RecipeRow({
   );
 }
 
-/** Every recipe in the library. Picking one makes it the recipe the big button brews. */
-export function RecipesSheet({ recipes, usualId, onClose }: { recipes: Recipe[]; usualId: string | null; onClose: () => void }) {
+/** Every recipe in the library. Picking a coffee makes it the recipe the big button brews; picking a tea puts it before the
+ * hold. */
+export function RecipesSheet({
+  recipes,
+  usualId,
+  onTea,
+  onClose,
+}: {
+  recipes: Recipe[];
+  usualId: string | null;
+  onTea: (recipeId: string) => void;
+  onClose: () => void;
+}) {
   const pick = (recipe: Recipe) => {
-    if (recipe.id !== usualId) void openRecipe(recipe).catch(() => {});
+    if (recipe.id !== usualId) void openRecipe(recipe, onTea).catch(() => {});
     onClose();
   };
   return (

@@ -254,6 +254,28 @@ const RECIPE_LIST: Record<string, string>[] = [
 
 const RECIPES = entity(RECIPE_NAME, { usual_id: RECIPE_ID, recipes: RECIPE_LIST });
 
+/** The tea previews: the four teas of the live library, as the xBloom integration lists them, next to the coffees. */
+const TEA_LIST: Record<string, string>[] = [
+  ['local-black', 'Black tea', '34', '170', '214', '85/98/3.5/circular/90;85/98/3.5/circular/90'],
+  ['local-green', 'Green tea', '34', '170', '244', '90/90/3.5/circular/120;80/88/3.5/circular/60'],
+  ['local-herbal', 'Herbal tea', '36', '180', '246', '90/98/3.5/circular/120;90/95/3.5/circular/120'],
+  ['local-oolong', 'Oolong tea', '32', '160', '241', '90/98/3.5/circular/120;70/98/3.5/circular/110'],
+].map(([id, name, ratio, total, plan, pours]) => ({
+  id,
+  name,
+  dose_g: '5',
+  ratio,
+  grind: '50',
+  rpm: '100',
+  cup: 'Tea',
+  total_ml: total,
+  plan_s: plan,
+  pours,
+}));
+
+const withTeas = (recipes: NonNullable<CoffeeEntity>): CoffeeEntity =>
+  entity(recipes.state, { ...recipes.attributes, recipes: [...(recipes.attributes.recipes as Record<string, string>[]), ...TEA_LIST] });
+
 /** The two-bag previews: the house's Daybreak, which is the usual, and a housemate's Signature Brew, each with a recipe
  * named like its beans. */
 const DAYBREAK = 'Daybreak';
@@ -657,6 +679,8 @@ export function coffeeDemo(scenario: CoffeeDemoScenario, anchorMs: number, nowMs
       quiet('start_failed', 'awake', '2.3', 'not_connected', { start_error: 'machine_busy' });
       break;
     case 'two_bags':
+    case 'tea':
+    case 'two_bags_tea':
       break;
     case 'awaiting_cup':
       entities[COFFEE_STATE_ENTITY] = stateEntity(
@@ -905,6 +929,7 @@ export function coffeeDemo(scenario: CoffeeDemoScenario, anchorMs: number, nowMs
     entities[COFFEE_RECIPES_ENTITY] = BAG_RECIPES;
     entities[COFFEE_BEANS_ENTITY] = bagsEntity(anchorMs);
   }
+  if (scenario === 'tea' || scenario === 'two_bags_tea') entities[COFFEE_RECIPES_ENTITY] = withTeas(twoBags ? BAG_RECIPES! : RECIPES!);
   return { entities, recent };
 }
 

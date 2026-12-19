@@ -104,10 +104,21 @@ describe('the adjust-cup sheet', () => {
 });
 
 describe('the recipes sheet', () => {
-  const show = (onClose = vi.fn()) => {
-    act(() => root.render(createElement(RecipesSheet, { recipes: recipes!.recipes, usualId: '1', onClose })));
+  const onTea = vi.fn();
+  const show = (onClose = vi.fn(), list = recipes!.recipes) => {
+    onTea.mockClear();
+    act(() => root.render(createElement(RecipesSheet, { recipes: list, usualId: '1', onTea, onClose })));
     return onClose;
   };
+
+  it('hands a tea tapped to the hold, starting nothing, and closes', () => {
+    const green = { ...recipes!.recipes[1], id: 't1', name: 'Green tea', cup: 'Tea' };
+    const onClose = show(vi.fn(), [...recipes!.recipes, green]);
+    tap([...document.querySelectorAll('.coffee-rrow')].find(row => row.textContent?.includes('Green tea')) ?? null);
+    expect(ops()).toEqual([]);
+    expect(onTea.mock.calls).toEqual([['t1']]);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 
   it('selects the recipe tapped and closes', () => {
     const onClose = show();

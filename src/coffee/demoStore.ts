@@ -26,6 +26,8 @@ export const COFFEE_DEMO_SCENARIOS = [
   'two_bags_stopped',
   'two_bags_signature_ready',
   'two_bags_trial_brewed',
+  'tea',
+  'two_bags_tea',
 ] as const;
 export type CoffeeDemoScenario = (typeof COFFEE_DEMO_SCENARIOS)[number];
 

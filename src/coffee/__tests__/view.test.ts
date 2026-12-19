@@ -7,6 +7,7 @@ import {
   beanColors,
   brewBaseline,
   brewBasis,
+  brewedTea,
   brewRecipe,
   brewView,
   canStart,
@@ -15,6 +16,7 @@ import {
   PERSON_COLOURS,
   retagChoices,
   startFailure,
+  teaRecipes,
   tileBeans,
   waterCups,
   waterLine,
@@ -338,6 +340,34 @@ describe('the beans to pick before a brew', () => {
   });
 });
 
+describe('the teas of the library', () => {
+  const withTeas = parseCoffeeRecipes({
+    state: 'Daybreak',
+    attributes: {
+      v: '1',
+      usual_id: 'r1',
+      recipes: [
+        { id: 't2', name: 'Oolong tea', cup: 'Tea', total_ml: '160' },
+        { id: 'r1', name: 'Daybreak', cup: 'Omni dripper', total_ml: '255' },
+        { id: 't1', name: 'Black tea', cup: 'Tea', total_ml: '170' },
+      ],
+    },
+  })!;
+
+  it('are the recipes for the tea cup, by name, and none in a coffee-only library', () => {
+    expect(teaRecipes(withTeas).map(recipe => recipe.id)).toEqual(['t1', 't2']);
+    expect(teaRecipes(library)).toEqual([]);
+    expect(teaRecipes(null)).toEqual([]);
+  });
+
+  it('tell a brew of a tea from one of coffee by the recipe it names', () => {
+    expect(brewedTea({ recipeName: 'Black tea' }, withTeas)).toBe(true);
+    expect(brewedTea({ recipeName: 'Daybreak' }, withTeas)).toBe(false);
+    expect(brewedTea({ recipeName: null }, withTeas)).toBe(false);
+    expect(brewedTea({ recipeName: 'Black tea' }, null)).toBe(false);
+  });
+});
+
 describe('what the next cup is made from', () => {
   const beans = openBags(bagAttrs('b1', 'Daybreak', 'r1'), bagAttrs('b2', 'Signature Brew', 'r2'));
   const usual = usualRecipe(library);
@@ -346,17 +376,25 @@ describe('what the next cup is made from', () => {
   const signature = picks.find(item => item.bag.beanId === 'b2') ?? null;
 
   it('is the usual, with its baseline, where there is nothing to pick', () => {
-    expect(brewBasis(usual, [], null)).toEqual({ recipe: usual, onUsual: true, asking: false });
+    expect(brewBasis(usual, [], null)).toEqual({ recipe: usual, onUsual: true, asking: false, tea: false });
   });
 
   it('is nothing, with no baseline, until a bag is picked', () => {
-    expect(brewBasis(usual, picks, null)).toEqual({ recipe: null, onUsual: false, asking: true });
+    expect(brewBasis(usual, picks, null)).toEqual({ recipe: null, onUsual: false, asking: true, tea: false });
   });
 
   it('is the usual for the usual beans and the picked bag own recipe for the others, with no baseline', () => {
-    expect(brewBasis(usual, picks, daybreak)).toEqual({ recipe: usual, onUsual: true, asking: false });
-    expect(brewBasis(usual, picks, signature)).toEqual({ recipe: signature?.recipe, onUsual: false, asking: false });
+    expect(brewBasis(usual, picks, daybreak)).toEqual({ recipe: usual, onUsual: true, asking: false, tea: false });
+    expect(brewBasis(usual, picks, signature)).toEqual({ recipe: signature?.recipe, onUsual: false, asking: false, tea: false });
     expect(signature?.recipe?.name).toBe('Signature Brew');
+  });
+
+  it('is the tea picked with Tea on, beans or not, and nothing before a tea is picked', () => {
+    const green = { ...usual!, id: 't1', name: 'Green tea', cup: 'Tea' };
+    for (const bags of [[], picks]) {
+      expect(brewBasis(usual, bags, daybreak, { recipe: green })).toEqual({ recipe: green, onUsual: false, asking: false, tea: true });
+      expect(brewBasis(usual, bags, null, { recipe: null })).toEqual({ recipe: null, onUsual: false, asking: true, tea: true });
+    }
   });
 
   it('puts the picked bag on the beans tile, whatever the top-level bag says', () => {

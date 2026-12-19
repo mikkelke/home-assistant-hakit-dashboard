@@ -57,7 +57,7 @@ describe('coffee demo', () => {
       expect(parseCoffeeBaseline(entities['sensor.coffee_baseline'])).not.toBeNull();
       expect(parseCoffeeBeans(entities['sensor.coffee_beans'])?.remainingG).toBeGreaterThan(0);
       expect(parseCoffeeBrews(entities['sensor.coffee_brews'])?.brews).toHaveLength(22);
-      expect(parseCoffeeRecipes(entities['sensor.coffee_recipes'])?.recipes).toHaveLength(4);
+      expect(parseCoffeeRecipes(entities['sensor.coffee_recipes'])?.recipes).toHaveLength(scenario.endsWith('tea') ? 8 : 4);
       expect(parseCoffeeAdvice(entities['sensor.coffee_advice'])).not.toBeNull();
     });
   }
@@ -123,6 +123,19 @@ describe('coffee demo', () => {
     for (const who of ['mikkel', 'kristine', 'claudia'] as const)
       expect(countOf(who), who).toBe(brews.brews.filter(brew => brew.who === who).length);
     expect(brews.whoFills.length).toBeGreaterThan(0);
+  });
+
+  it('tea and two_bags_tea add the four teas of the live library, for the tea cup, to the coffees', () => {
+    for (const scenario of ['tea', 'two_bags_tea'] as const) {
+      const all = parseCoffeeRecipes(coffeeDemo(scenario, ANCHOR, ANCHOR).entities['sensor.coffee_recipes'])!.recipes;
+      expect(all.filter(recipe => recipe.cup === 'Tea').map(recipe => recipe.name)).toEqual([
+        'Black tea',
+        'Green tea',
+        'Herbal tea',
+        'Oolong tea',
+      ]);
+    }
+    expect(parseCoffeeBeans(coffeeDemo('two_bags_tea', ANCHOR, ANCHOR).entities['sensor.coffee_beans'])!.bags).toHaveLength(2);
   });
 
   it('carries recent curves for the history', () => {

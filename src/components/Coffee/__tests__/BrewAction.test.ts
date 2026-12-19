@@ -848,3 +848,164 @@ describe('the stage with a brew finished', () => {
     expect(legend()).toEqual(['Cup g', 'Water ml']);
   });
 });
+
+const tea = (id: string, name: string, totalMl: string) => ({
+  id,
+  name,
+  dose_g: '5',
+  ratio: '34',
+  grind: '50',
+  cup: 'Tea',
+  total_ml: totalMl,
+  plan_s: '214',
+  pours: '85/98/3.5/circular/90;85/98/3.5/circular/90',
+});
+const TEAS = [tea('t2', 'Green tea', '170'), tea('t1', 'Black tea', '170')];
+/** The one-recipe library of `place`, with teas next to it. */
+const placeTea = (phase: string, attributes: Record<string, string> = {}, teas = TEAS) => {
+  place(phase, attributes);
+  const library = recipes['sensor.coffee_recipes'];
+  entities.current = {
+    ...entities.current,
+    'sensor.coffee_recipes': { ...library, attributes: { ...library.attributes, recipes: [...library.attributes.recipes, ...teas] } },
+  };
+};
+const teaChips = () => [...document.querySelectorAll('.coffee-tea')] as HTMLElement[];
+const pickTea = (name: string) => act(() => (teaChips().find(chip => chip.textContent === name) as HTMLElement).click());
+const checked = () => cards().map(card => [card.querySelector('b')?.textContent, card.getAttribute('aria-checked')]);
+
+describe.each(Object.entries(VIEWS))('the %s with teas in the library', (_, mount) => {
+  it('offers Tea next to the usual, which stays picked, so a coffee is still one hold', () => {
+    placeTea('idle');
+    mount();
+    expect(cards().map(card => [card.querySelector('b')?.textContent, card.querySelector('small')?.textContent])).toEqual([
+      ['4 Pour Recipe', 'The usual'],
+      ['Tea', '2 teas'],
+    ]);
+    expect(checked()).toEqual([
+      ['4 Pour Recipe', 'true'],
+      ['Tea', 'false'],
+    ]);
+    expect(control()).toEqual(holding('Hold 1 s to brew'));
+    holdBrew();
+    expect(starts()).toEqual([{ variant: 'usual' }]);
+  });
+
+  it('lists the teas by name once Tea is on, and keeps the hold shut until one is picked', () => {
+    placeTea('idle');
+    mount();
+    pickBeans('Tea');
+    expect(teaChips().map(chip => chip.textContent)).toEqual(['Black tea', 'Green tea']);
+    expect(control()).toEqual(holding('Pick a tea first', { disabled: true }));
+    holdBrew();
+    expect(sent).toEqual([]);
+  });
+
+  it('starts the tea picked as its own recipe, with no beans and nothing adjusted', () => {
+    placeTea('idle');
+    const usual = usualRecipe(parseCoffeeRecipes(recipes['sensor.coffee_recipes']));
+    act(() => setCupAdjust(usual, { grind_size: 42 }));
+    mount();
+    pickBeans('Tea');
+    pickTea('Green tea');
+    expect(sent).toEqual([]);
+    expect(checked()).toEqual([
+      ['4 Pour Recipe', 'false'],
+      ['Tea', 'true'],
+    ]);
+    expect(cardNamed('Tea').querySelector('small')?.textContent).toBe('Green tea');
+    expect(control()).toEqual(holding('Hold 1 s to brew'));
+    holdBrew();
+    expect(starts()).toEqual([{ variant: 'other', recipe_id: 't2' }]);
+    act(() => setCupAdjust(null, null));
+  });
+
+  it('goes back to the usual from its card', () => {
+    placeTea('idle');
+    mount();
+    pickBeans('Tea');
+    pickTea('Black tea');
+    pickBeans('4 Pour Recipe');
+    expect(teaChips()).toEqual([]);
+    holdBrew();
+    expect(starts()).toEqual([{ variant: 'usual' }]);
+  });
+
+  it('picks the only tea with Tea itself', () => {
+    placeTea('idle', {}, [tea('t1', 'Black tea', '170')]);
+    mount();
+    pickBeans('Tea');
+    expect(teaChips()).toEqual([]);
+    holdBrew();
+    expect(starts()).toEqual([{ variant: 'other', recipe_id: 't1' }]);
+  });
+
+  it('holds a tea behind the water check for the tea, and Start anyway sends it', () => {
+    placeTea('idle', { tank_left_ml: '120' });
+    mount();
+    pickBeans('Tea');
+    pickTea('Black tea');
+    holdBrew();
+    expect(starts()).toEqual([]);
+    expect(document.body.textContent).toMatch(/this cup needs 2\d\d ml/);
+    act(() => ([...document.querySelectorAll('button')].find(button => button.textContent === 'Start anyway') as HTMLElement).click());
+    expect(starts()).toEqual([{ variant: 'other', recipe_id: 't1' }]);
+  });
+
+  it('offers Tea next to two open bags, and a tea starts with no bag named', () => {
+    placeBags('idle');
+    const library = BAG_RECIPES['sensor.coffee_recipes'];
+    entities.current = {
+      ...entities.current,
+      'sensor.coffee_recipes': { ...library, attributes: { ...library.attributes, recipes: [...library.attributes.recipes, ...TEAS] } },
+    };
+    mount();
+    expect(checked().map(([name]) => name)).toEqual(['Daybreak', 'Signature Brew', 'Tea']);
+    pickBeans('Signature Brew');
+    pickBeans('Tea');
+    pickTea('Black tea');
+    expect(checked().map(([, on]) => on)).toEqual(['false', 'false', 'true']);
+    holdBrew();
+    expect(starts()).toEqual([{ variant: 'other', recipe_id: 't1' }]);
+  });
+
+  it('shows no choice where there is no tea and only one bag, as before', () => {
+    place('idle');
+    mount();
+    expect(document.querySelector('.coffee-picker')).toBeNull();
+  });
+});
+
+describe('a tea picked on the card', () => {
+  it('drops the beans tile, which is about the coffee', () => {
+    placeTea('idle');
+    entities.current = {
+      ...entities.current,
+      'sensor.coffee_beans': {
+        entity_id: 'sensor.coffee_beans',
+        state: '214',
+        attributes: { v: '1', bean_id: 'b1', bean_name: 'Daybreak', remaining: '214', brews_left: '14' },
+      },
+    };
+    VIEWS.card();
+    expect(document.querySelector('button.cc-beans')?.textContent).toContain('Daybreak');
+    pickBeans('Tea');
+    pickTea('Black tea');
+    expect(document.querySelector('button.cc-beans')).toBeNull();
+  });
+});
+
+describe('a tea picked on the Recipes tab', () => {
+  it('opens the Brew tab with that tea before the hold, and starts nothing by itself', () => {
+    placeTea('idle');
+    VIEWS.card();
+    act(() => ([...document.querySelectorAll('.cc-tabs button')].find(tab => tab.textContent === 'Recipes') as HTMLElement).click());
+    act(() => ([...document.querySelectorAll('.coffee-rrow')].find(row => row.textContent?.includes('Green tea')) as HTMLElement).click());
+    expect(sent).toEqual([]);
+    expect(document.querySelector('.cc-tabs .is-on')?.textContent).toBe('Brew');
+    expect(cardNamed('Tea').getAttribute('aria-checked')).toBe('true');
+    expect(teaChips().find(chip => chip.getAttribute('aria-checked') === 'true')?.textContent).toBe('Green tea');
+    holdBrew();
+    expect(starts()).toEqual([{ variant: 'other', recipe_id: 't2' }]);
+  });
+});

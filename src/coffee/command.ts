@@ -4,7 +4,7 @@
 import { useHass } from '@hakit/core';
 import { coffeeDemoMode } from './demoStore';
 import { COFFEE_COMMAND_SCRIPT } from './entities';
-import type { PersonKey, Taste } from './model';
+import { TEA_CUP, type PersonKey, type Taste } from './model';
 
 export interface CoffeeCommands {
   start: {
@@ -90,9 +90,10 @@ export function sendCoffeeCommand<Op extends CoffeeOp>(op: Op, data: CoffeeComma
   }
 }
 
-/** A tea recipe brews when picked; a coffee recipe becomes the usual instead. */
-export function openRecipe(recipe: { id: string; cup: string | null }, send?: Sender): Promise<unknown> {
-  return recipe.cup === 'Tea'
-    ? sendCoffeeCommand('start', { variant: 'other', recipe_id: recipe.id }, send)
-    : sendCoffeeCommand('select', { recipe_id: recipe.id }, send);
+/** A picked coffee recipe becomes the usual. A picked tea goes to `onTea`, which puts it before the hold to brew, so a tea
+ * starts as a coffee does: behind the water check and the cup wait. */
+export function openRecipe(recipe: { id: string; cup: string | null }, onTea: (recipeId: string) => void, send?: Sender): Promise<unknown> {
+  if (recipe.cup !== TEA_CUP) return sendCoffeeCommand('select', { recipe_id: recipe.id }, send);
+  onTea(recipe.id);
+  return Promise.resolve(null);
 }

@@ -2,10 +2,12 @@ import { useState, type CSSProperties } from 'react';
 import { Icon } from '@iconify/react';
 import { sendCoffeeCommand } from '../../coffee/command';
 import type { BrewRecord, CoffeeBeans } from '../../coffee/model';
-import { retagChoices } from '../../coffee/view';
+import { useCoffeeRecipes } from '../../coffee/useCoffee';
+import { brewedTea, retagChoices } from '../../coffee/view';
 
 /** The way back from a brew made with the wrong beans, while two or more bags are open and the brew is a day old at most:
- * the beans it is booked under, and a tap offers the other bags in the colours of the bean picker. */
+ * the beans it is booked under, and a tap offers the other bags in the colours of the bean picker. A tea has no beans to
+ * correct. */
 export function WrongBeans({
   brew,
   beans,
@@ -13,7 +15,7 @@ export function WrongBeans({
   big = false,
   label,
 }: {
-  brew: Pick<BrewRecord, 'id' | 'atMs' | 'beanName'> | null;
+  brew: (Pick<BrewRecord, 'id' | 'atMs' | 'beanName'> & { recipeName?: string | null }) | null;
   beans: Pick<CoffeeBeans, 'bags'> | null;
   nowMs: number;
   big?: boolean;
@@ -21,7 +23,9 @@ export function WrongBeans({
   label?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const choices = brew ? retagChoices(beans, brew, nowMs) : [];
+  const recipes = useCoffeeRecipes();
+  const tea = brewedTea(brew ? { recipeName: brew.recipeName ?? null } : null, recipes);
+  const choices = brew && !tea ? retagChoices(beans, brew, nowMs) : [];
   if (!brew || choices.length === 0) return null;
   const retag = (beanId: string) => {
     void sendCoffeeCommand('beans_retag', { brew_id: brew.id, bean_id: beanId }).catch(() => {});

@@ -30,18 +30,17 @@ describe('coffee commands', () => {
     await expect(sendCoffeeCommand('connect', {}, send)).rejects.toThrow('script.coffee_command');
   });
 
-  it('brew a tea recipe when picked and make a coffee recipe the usual', async () => {
+  it('make a coffee recipe the usual, and hand a tea to the hold instead of starting it', async () => {
     const send = vi.fn(() => Promise.resolve(null));
-    await openRecipe({ id: '555', cup: 'Tea' }, send);
-    await openRecipe({ id: '81696', cup: 'Omni dripper' }, send);
+    const onTea = vi.fn();
+    await openRecipe({ id: '555', cup: 'Tea' }, onTea, send);
+    await openRecipe({ id: '81696', cup: 'Omni dripper' }, onTea, send);
     const sent = (send.mock.calls as unknown as [{ service_data: { op: string; data: string } }][]).map(([m]) => [
       m.service_data.op,
       JSON.parse(m.service_data.data),
     ]);
-    expect(sent).toEqual([
-      ['start', { variant: 'other', recipe_id: '555' }],
-      ['select', { recipe_id: '81696' }],
-    ]);
+    expect(sent).toEqual([['select', { recipe_id: '81696' }]]);
+    expect(onTea.mock.calls).toEqual([['555']]);
   });
 
   it('reject without a connection', async () => {
