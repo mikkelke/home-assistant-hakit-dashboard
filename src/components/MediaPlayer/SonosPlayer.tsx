@@ -46,6 +46,8 @@ const isLineIn = (source: string) => {
 
 /** While on, the family-room volume sync stays out of the way. */
 const FAMILY_SYNC_PARTY_ENTITY = 'input_boolean.family_volume_sync_party';
+const MUSIC_LIGHT_ENTITY = 'input_boolean.music_light_colors';
+const MUSIC_LIGHT_SPEAKERS = ['media_player.living_room', 'media_player.kitchen'];
 
 /** `embedded` = render the expanded face bare (the QuickAccess media modal supplies its own
  *  chrome and title); the room-detail home gets the collapsible card. */
@@ -172,6 +174,15 @@ export function SonosPlayer({
     });
   };
 
+  const musicLightState = entities?.[MUSIC_LIGHT_ENTITY]?.state;
+  const musicLightShown = MUSIC_LIGHT_SPEAKERS.includes(entityId) && (musicLightState === 'on' || musicLightState === 'off');
+  const musicLightOn = musicLightState === 'on';
+  const toggleMusicLight = () => {
+    if (!callService) return;
+    hapticTick();
+    callService({ domain: 'input_boolean', service: 'toggle', target: { entity_id: MUSIC_LIGHT_ENTITY } });
+  };
+
   // Hidden on purpose: in a group of two or more family-room speakers (where the sync acts), long-pressing the
   // group-volume icon toggles party mode, which switches the family-room volume sync off; the icon becomes a party
   // popper while it is on. Does nothing until the helper exists.
@@ -179,7 +190,7 @@ export function SonosPlayer({
   const [partyShown, setPartyShown] = useState<boolean | null>(null);
   const partyOn = partyShown ?? partyState === 'on';
   useEffect(() => {
-    loadIcons(['mdi:party-popper']);
+    loadIcons(['mdi:party-popper', 'mdi:palette']);
   }, []);
   useEffect(() => {
     setPartyShown(null);
@@ -1023,6 +1034,19 @@ export function SonosPlayer({
           <Icon icon='mdi:speaker-multiple' aria-hidden='true' />
           {hasGroup && <span className='sonos-badge'>{groupMembers.length}</span>}
         </button>
+        {musicLightShown && (
+          <button
+            type='button'
+            className={`sonos-ibtn sonos-ibtn--light ${musicLightOn ? 'is-open' : ''}`}
+            onClick={toggleMusicLight}
+            role='switch'
+            aria-checked={musicLightOn}
+            aria-label='Musiklys'
+          >
+            <Icon icon='mdi:palette' aria-hidden='true' />
+            <span>Musiklys</span>
+          </button>
+        )}
         <button
           type='button'
           className='sonos-ibtn sonos-ibtn--bare'

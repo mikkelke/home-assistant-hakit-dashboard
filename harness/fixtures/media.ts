@@ -110,6 +110,7 @@ export function addMedia(h: HouseBuilder): void {
   h.put('media_player.mikkels_phone', 'unavailable', { friendly_name: 'Mikkels phone' });
   h.put('input_boolean.family_volume_sync_party', 'off', { friendly_name: 'Family volume sync party' });
   h.put('input_boolean.rooftop_keep_speaker_on', 'off', { friendly_name: 'Rooftop keep speaker on' });
+  h.put('input_boolean.music_light_colors', 'on', { friendly_name: 'Music light colors' });
   h.put('binary_sensor.rooftop_charging', 'on', { friendly_name: 'Rooftop charging', device_class: 'battery_charging' });
 
   h.put('media_player.living_room_tv', 'on', {
