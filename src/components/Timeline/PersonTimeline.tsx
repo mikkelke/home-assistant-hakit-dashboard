@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Icon } from '@iconify/react';
 import { HOME_TIME_ZONE } from '../../config/plan';
 import { formatHomeClock, homeDayStartMs } from '../../energy/homeTime';
@@ -155,8 +155,15 @@ function History({ person, snapshot }: { person: Props['people'][number]; snapsh
   const today = homeDayStartMs(snapshot);
   const yesterday = homeDayStartMs(today - 1);
   const days = new Map<number, number[]>([[today, []]]);
+  const gaps = new Map<number, string>();
+  let newer: number | undefined;
   for (let i = events.length - 1; i >= 0; --i) {
     if (events[i].source || events[i].direction === 'unknown') continue;
+    const mode = state(events[i], snapshot);
+    if (newer != null && (mode === 'home' || mode === 'away') && state(events[newer], snapshot) === mode) {
+      gaps.set(newer, mode === 'home' ? 'No departure recorded' : 'No arrival recorded');
+    }
+    newer = i;
     const start = homeDayStartMs(events[i].openedAt);
     if (!days.has(start)) days.set(start, []);
     days.get(start)!.push(i);
@@ -229,7 +236,12 @@ function History({ person, snapshot }: { person: Props['people'][number]; snapsh
             </h3>
             <div>
               {indexes.length ? (
-                indexes.map(i => <PassageRow key={events[i].openedAt} event={events[i]} prior={events[i - 1]} snapshot={snapshot} />)
+                indexes.map(i => (
+                  <Fragment key={events[i].openedAt}>
+                    <PassageRow event={events[i]} prior={events[i - 1]} snapshot={snapshot} />
+                    {gaps.has(i) && <div className='ph-gap'>{gaps.get(i)}</div>}
+                  </Fragment>
+                ))
               ) : (
                 <p>No arrivals or departures recorded</p>
               )}
