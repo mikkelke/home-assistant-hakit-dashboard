@@ -49,3 +49,25 @@ test('Rooms opens a device three meters below the room supply', async ({ page })
   await rows.last().tap();
   await expect(page.getByRole('dialog', { name: names[3] })).toBeVisible();
 });
+
+test('Rooms aligns the text in both power chips even when device names are clipped', async ({ page }) => {
+  await openDashboard(page, createHouse(), { hash: '#energy=rooms' });
+  const pairs = page.locator('.ev-rsub:has(.ev-chip-fit)');
+  await expect(pairs.first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const measurements = await pairs.evaluateAll(rows =>
+    rows.map(row =>
+      Array.from(row.children, chip => {
+        const range = document.createRange();
+        range.selectNodeContents(chip);
+        const text = range.getBoundingClientRect();
+        const box = chip.getBoundingClientRect();
+        return { offset: text.top + text.height / 2 - box.top - box.height / 2, font: getComputedStyle(chip).font };
+      })
+    )
+  );
+  for (const [power, device] of measurements) {
+    expect(Math.abs(power.offset - device.offset)).toBeLessThan(1);
+    expect(device.font).toBe(power.font);
+  }
+});

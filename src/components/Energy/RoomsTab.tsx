@@ -225,7 +225,9 @@ function RoomRowBody({ room, metric, max, untracked }: { room: RoomUsage; metric
           )}
           {room.top && room.top.name !== room.name && (
             <span className='plan-chip plan-chip--tiny plan-chip--ghost ev-chip-fit'>
-              {room.top.name} {w(room.top.watts)}
+              <span>
+                {room.top.name} {w(room.top.watts)}
+              </span>
             </span>
           )}
           {untracked && <span className='plan-chip plan-chip--tiny plan-chip--ghost'>no sensor</span>}
