@@ -8,6 +8,7 @@ import type { Passage } from './PersonTimeline';
 type History = Record<string, (RawHistoryEntry & { a?: Record<string, unknown> })[]>;
 const entry = 'sensor.door_entry';
 const minute = 60000;
+const maxInterruptionMs = 30_000;
 const week = 7 * 24 * 60 * minute;
 
 function changes(rows: HistoryPoint[]) {
@@ -101,7 +102,29 @@ export function personHistory(raw: History, member: HouseholdMember, now: number
       passages.push({ openedAt: t, direction: prev.direction, status: 'uncertain', source: 'baseline', confirmedAt: null });
   }
   passages.sort((a, b) => a.openedAt - b.openedAt);
-  return { id: member.personEntityId, name: member.name, passages, diagnostics };
+  // Bridge only after matching so a recovery can never confirm a crossing.
+  const timeline: Passage[] = [];
+  for (let i = 0; i < passages.length; i++) {
+    const previous = timeline.at(-1);
+    const gap = passages[i];
+    const recovery = passages[i + 1];
+    if (
+      previous?.status === 'confirmed' &&
+      !previous.source &&
+      gap.direction === 'unknown' &&
+      recovery?.source === 'baseline' &&
+      recovery.direction === previous.direction &&
+      recovery.openedAt - gap.openedAt <= maxInterruptionMs &&
+      door.filter(p => p.ts < gap.openedAt).at(-1)?.state === 'off' &&
+      !door.some(p => p.ts >= gap.openedAt && p.ts <= recovery.openedAt) &&
+      !restarts.some(p => p.ts >= gap.openedAt && p.ts <= recovery.openedAt)
+    ) {
+      i++;
+      continue;
+    }
+    timeline.push(gap);
+  }
+  return { id: member.personEntityId, name: member.name, passages: timeline, diagnostics };
 }
 
 export async function readPersonHistory(connection: Connection, members: readonly HouseholdMember[], now: number) {
