@@ -34,6 +34,13 @@ export function currentPresence(person: Person, live: HassEntity | undefined, at
     if (latest.direction === 'entered' && live.state === 'home') return 'home';
     if (latest.direction === 'left' && live.state === 'not_home') return 'away';
   }
+  if (
+    latest.source === 'return' &&
+    live.state === 'home' &&
+    door?.state === 'off' &&
+    Date.parse(door.last_changed ?? '') <= (latest.closedAt ?? 0) + 1
+  )
+    return 'likely';
   if (live.state === 'home' && at - signal.ts >= 300_000 && sustainedIndoorSignal(room, door, at)) return 'likely';
   return 'uncertain';
 }

@@ -121,7 +121,7 @@ describe('personal timeline', () => {
     await readPersonHistory({ sendMessagePromise } as unknown as Connection, [who], now);
     expect(sendMessagePromise).toHaveBeenCalledTimes(1);
     for (const [request] of sendMessagePromise.mock.calls) {
-      expect(request.entity_ids).toEqual([door, 'sensor.door_entry', who.personEntityId]);
+      expect(request.entity_ids).toEqual([door, 'sensor.door_entry', 'sensor.untracked_visitor', who.personEntityId]);
       expect(Date.parse(request.end_time) - Date.parse(request.start_time)).toBe(7 * 86400000 + 1200000);
     }
   });
@@ -155,5 +155,42 @@ describe('retrospective departure', () => {
     { 'sensor.door_entry': [label(0, 'entered'), unknown] },
   ])('skips conflicting or incomplete evidence %#', override => {
     expect(personHistory({ ...gap, ...override }, who, now).checks.size).toBe(0);
+  });
+});
+
+describe('return after an unnamed opening', () => {
+  const unknown = { ...point(945, 'unknown'), a: { ...label(900).a, left: [], entered: [] } };
+  const raw = {
+    [door]: [...data[door], point(900, 'on'), point(906, 'off')],
+    'sensor.door_entry': [label(0), unknown],
+    'sensor.untracked_visitor': [point(-100, 'none')],
+    [who.personEntityId]: [...data[who.personEntityId], point(1190, 'home')],
+  };
+  it('dates the estimate to the door only after the phone has stayed home', () => {
+    for (const t of [940, 1190, 1309]) expect(personHistory(raw, who, at(t)).passages.some(p => p.source === 'return')).toBe(false);
+    const result = personHistory(raw, who, at(1310));
+    expect(result.passages.at(-1)).toMatchObject({
+      source: 'return',
+      direction: 'entered',
+      openedAt: at(900),
+      wifiAt: at(1190),
+      confirmedAt: null,
+    });
+    expect(result.passages.filter(p => p.status === 'confirmed')).toHaveLength(1);
+  });
+  it.each([
+    { [door]: [...raw[door], point(1000, 'on'), point(1006, 'off')] },
+    { [door]: [...raw[door], point(1250, 'on')] },
+    { [door]: [...data[door], point(900, 'on')] },
+    { [who.personEntityId]: [...raw[who.personEntityId], point(1200, 'not_home')] },
+    { [who.personEntityId]: [...data[who.personEntityId], point(820, 'home')] },
+    { [who.personEntityId]: [...data[who.personEntityId], point(1900, 'home')] },
+    { 'sensor.door_entry': [label(0), unknown, point(950, 'none')] },
+    { 'sensor.door_entry': [unknown] },
+    { 'sensor.door_entry': [label(0), { ...unknown, a: { ...unknown.a, entered: ['B'] } }] },
+    { 'sensor.untracked_visitor': [point(-100, 'guest')] },
+    { 'sensor.untracked_visitor': [] },
+  ])('rejects incomplete or ambiguous evidence %#', override => {
+    expect(personHistory({ ...raw, ...override }, who, now).passages.some(p => p.source === 'return')).toBe(false);
   });
 });

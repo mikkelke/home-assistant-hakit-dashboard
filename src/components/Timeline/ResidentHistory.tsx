@@ -53,6 +53,11 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
       let delay = 15 * 60000;
       try {
         const people = await readPersonHistory(connection, members, at);
+        for (const person of people) {
+          const latest = person.passages.at(-1);
+          if (latest?.source === 'phone' && latest.direction === 'entered' && latest.openedAt + 120000 > at)
+            delay = Math.min(delay, latest.openedAt + 121000 - at);
+        }
         if (active) {
           setData({ people, at, visible, connection });
           setFailed(false);
@@ -62,7 +67,7 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
         delay = 60000;
       } finally {
         pending = false;
-        schedule(queued ? 0 : viewingRef.current ? 60000 : delay);
+        schedule(queued ? 0 : viewingRef.current ? Math.min(delay, 60000) : delay);
         queued = false;
       }
     }

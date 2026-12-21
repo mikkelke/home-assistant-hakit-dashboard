@@ -189,3 +189,17 @@ it.each(['match', 'visitor', 'restart', 'missing', 'return', 'offline'])(
     expect(sendMessagePromise).toHaveBeenCalledTimes(1);
   }
 );
+
+it('explains an estimated return between departures without claiming a precise duration', () => {
+  const exit = { ...arrival, direction: 'left' as const };
+  show([
+    { ...exit, openedAt: now - 5 * hour, confirmedAt: now - 5 * hour + 60000 },
+    { ...arrival, source: 'return', status: 'uncertain', confirmedAt: null, openedAt: now - 3 * hour },
+    exit,
+  ]);
+  expect(text('.ph-gap')).toBeUndefined();
+  expect(container.textContent).toContain('Likely came home');
+  expect(container.querySelectorAll('.ph-trip')).toHaveLength(3);
+  expect(text('.ph-trip')).not.toContain('Home for');
+  expect(text('h2')).toBe('Away');
+});

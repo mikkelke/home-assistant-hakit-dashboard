@@ -3,10 +3,11 @@ import { APARTMENT_DOOR_OPEN_ENTITY } from '../../config/entities';
 import { toAttributePoints, toPoints, type HistoryPoint } from '../../home/eventHistory';
 import type { HouseholdMember } from '../../home/household';
 import type { RawHistoryEntry } from '../../utils/temperatureHistory';
-import { departureChecks } from './departureEstimate';
+import { departureChecks, unnamedOpening } from './departureEstimate';
 import type { Passage } from './PersonTimeline';
 
 type History = Record<string, (RawHistoryEntry & { a?: Record<string, unknown> })[]>;
+const visitor = 'sensor.untracked_visitor';
 const entry = 'sensor.door_entry';
 const minute = 60000;
 const maxInterruptionMs = 30_000;
@@ -90,7 +91,33 @@ export function personHistory(raw: History, member: HouseholdMember, now: number
     confirmed.set(edge, { openedAt, closedAt: close.ts, wifiAt: edge.openedAt, confirmedAt: finish, direction, status: 'confirmed' });
   }
   diagnostics.sort((a, b) => a - b);
-  const all = moves.map(p => confirmed.get(p) ?? p).sort((a, b) => a.openedAt - b.openedAt);
+  // The door decision precedes a delayed Wi-Fi return. Only fill an unclaimed edge after a confirmed exit.
+  const visitors = changes(toPoints(raw[visitor]));
+  const all = moves
+    .map((edge, i): Passage => {
+      const matched = confirmed.get(edge);
+      if (matched) return matched;
+      const exit = confirmed.get(moves[i - 1]);
+      if (edge.source !== 'phone' || edge.direction !== 'entered' || exit?.direction !== 'left' || !exit.wifiAt || !exit.confirmedAt)
+        return edge;
+      const { confirmedAt, wifiAt } = exit;
+      const wifi = edge.openedAt;
+      const until = wifi + 2 * minute;
+      if (until > now || moves[i + 1]?.openedAt <= until || candidates.some(c => c.edges.includes(edge))) return edge;
+      const contacts = door.filter(p => p.ts > confirmedAt && p.ts >= wifi - 15 * minute && p.ts <= until);
+      if (contacts.length !== 2 || contacts[0].state !== 'on' || contacts[1].state !== 'off') return edge;
+      const openedAt = contacts[0].ts;
+      const closedAt = contacts[1].ts;
+      if (closedAt > wifi || openedAt - wifiAt < 5 * minute || openedAt < now - week) return edge;
+      if (restarts.some(p => p.ts >= wifiAt && p.ts <= until)) return edge;
+      if (visitors.filter(p => p.ts <= openedAt).at(-1)?.state !== 'none' || visitors.some(p => p.ts > openedAt && p.ts <= until))
+        return edge;
+      if (door.filter(p => p.ts < openedAt).at(-1)?.state !== 'off') return edge;
+      if (door.some(p => p.ts > confirmedAt && p.ts <= until && !['on', 'off'].includes(p.state))) return edge;
+      if (!unnamedOpening(labels, openedAt)) return edge;
+      return { ...edge, source: 'return', openedAt, closedAt };
+    })
+    .sort((a, b) => a.openedAt - b.openedAt);
   const seed = all.filter(p => p.openedAt < now - week).at(-1);
   const passages = all.filter(p => p.openedAt >= now - week);
   if (seed) passages.unshift({ ...seed, source: 'baseline' });
@@ -130,7 +157,7 @@ export function personHistory(raw: History, member: HouseholdMember, now: number
 }
 
 export async function readPersonHistory(connection: Connection, members: readonly HouseholdMember[], now: number) {
-  const ids = [APARTMENT_DOOR_OPEN_ENTITY, entry, ...members.map(m => m.personEntityId)];
+  const ids = [APARTMENT_DOOR_OPEN_ENTITY, entry, visitor, ...members.map(m => m.personEntityId)];
   const raw = await connection.sendMessagePromise<History>({
     type: 'history/history_during_period',
     start_time: new Date(now - week - 20 * minute).toISOString(),
