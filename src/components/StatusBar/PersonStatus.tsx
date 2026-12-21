@@ -1,4 +1,4 @@
-import { lazy, useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '@iconify/react';
 import type { PersonStatusProps } from '../../types';
@@ -6,9 +6,8 @@ import { getAccessibleHistoryWindow, getHistoryUrl, replaceHistoryState } from '
 import { LazyBoundary } from '../Lazy/LazyBoundary';
 import { HOUSEHOLD } from '../../home/household';
 import { useCloseOnRouteAdopted, useSwipeToClose } from '../../hooks';
+import ResidentHistory from '../Timeline/ResidentHistory';
 import './StatusBar.css';
-
-const ResidentHistory = lazy(() => import('../Timeline/ResidentHistory'));
 
 function timelineHistoryUrl(): string {
   return getHistoryUrl();
@@ -189,7 +188,7 @@ export function PersonStatus({ entity, entities, hassUrl, size = 'sky' }: Person
           </button>
         </div>
         <div className='modal-timeline-content'>
-          <LazyBoundary fallback={<p>Loading timeline…</p>} error={<p>Could not load timeline</p>}>
+          <LazyBoundary fallback={null} error={<p>Could not load timeline</p>}>
             <ResidentHistory key={visible} initialId={entity} visible={visible} />
           </LazyBoundary>
         </div>

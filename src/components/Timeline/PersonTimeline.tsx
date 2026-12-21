@@ -18,13 +18,14 @@ interface Props {
   /** Only residents visible to this viewer. One record per opening, times in epoch milliseconds. */
   people: readonly { id: string; name: string; passages: readonly Passage[]; diagnostics?: readonly number[] }[];
   initialId: string;
-  snapshot: number;
+  snapshot?: number;
+  offline?: boolean;
 }
 
 const day = new Intl.DateTimeFormat('en-GB', { timeZone: HOME_TIME_ZONE, weekday: 'short', day: 'numeric', month: 'short' });
 const clock = new Intl.DateTimeFormat('en-GB', { timeZone: HOME_TIME_ZONE, timeStyle: 'medium' });
 const hour = 3600000;
-const labels = { home: 'Home', away: 'Away', uncertain: 'Uncertain', pending: 'Pending' };
+const labels = { home: 'Home', away: 'Away', uncertain: 'Not sure', pending: 'Checking…' };
 
 function state(p: Passage, snapshot: number) {
   if (p.direction === 'unknown') return 'uncertain';
@@ -61,7 +62,7 @@ function PassageRow({ event, prior, snapshot }: { event: Passage; prior?: Passag
     known && prior && !prior.source && previous === (arrival ? 'away' : 'home')
       ? `${labels[previous]} for ${duration(event.openedAt - prior.openedAt).toLowerCase()}`
       : known
-        ? 'Confirmed'
+        ? null
         : labels[current];
   const evidence: [string, number | undefined | null][] = [
     ['Door opened', event.openedAt],
@@ -73,9 +74,9 @@ function PassageRow({ event, prior, snapshot }: { event: Passage; prior?: Passag
     <details>
       <summary data-state={current}>
         <Icon icon={known ? (arrival ? 'mdi:login' : 'mdi:logout') : 'mdi:help'} aria-hidden />
-        <span>
+        <span className='ph-action'>
           {title}
-          <small>{subtitle}</small>
+          {subtitle && <small>{subtitle}</small>}
         </span>
         {formatHomeClock(event.openedAt)}
         <Icon icon='mdi:chevron-down' aria-hidden />
@@ -101,14 +102,56 @@ function PassageRow({ event, prior, snapshot }: { event: Passage; prior?: Passag
   );
 }
 
-export function PersonTimeline({ people, initialId, snapshot }: Props) {
+export function PersonTimeline({ people, initialId, snapshot, offline }: Props) {
   const [id, select] = useState(initialId);
   const person = people.find(p => p.id === id) ?? people[0];
   if (!person) return <p role='status'>No visible residents</p>;
+  return (
+    <div className='person-history'>
+      <header>
+        Last 7 days
+        {snapshot != null && (
+          <small>
+            {day.format(snapshot)} · {formatHomeClock(snapshot)}
+          </small>
+        )}
+      </header>
+      <div role='group' aria-label='Person'>
+        {people.map(p => (
+          <button key={p.id} type='button' aria-pressed={p.id === person.id} onClick={() => select(p.id)}>
+            {p.name}
+          </button>
+        ))}
+      </div>
+      {offline && (
+        <p role='status'>{snapshot == null ? 'Can’t load the timeline. Trying again…' : 'Showing the last update. Trying again…'}</p>
+      )}
+      {snapshot != null ? (
+        <History key={person.id} person={person} snapshot={snapshot} />
+      ) : (
+        !offline && (
+          <div className='ph-layout ph-loading' role='status' aria-label='Loading timeline'>
+            <section aria-hidden='true'>
+              <i />
+              <i />
+            </section>
+            <div aria-hidden='true'>
+              <i />
+              <i />
+              <i />
+            </div>
+          </div>
+        )
+      )}
+    </div>
+  );
+}
+
+function History({ person, snapshot }: { person: Props['people'][number]; snapshot: number }) {
   const events = person.passages.filter(p => p.openedAt <= snapshot).sort((a, b) => a.openedAt - b.openedAt);
   const latest = events.at(-1);
   const phoneOnly = events.filter(e => e.source === 'phone').reverse();
-  const current = latest ? state(latest, snapshot) : 'uncertain';
+  const current = latest && !latest.source ? state(latest, snapshot) : 'uncertain';
   const today = homeDayStartMs(snapshot);
   const yesterday = homeDayStartMs(today - 1);
   const days = new Map<number, number[]>([[today, []]]);
@@ -122,110 +165,102 @@ export function PersonTimeline({ people, initialId, snapshot }: Props) {
   const from = snapshot - 24 * hour;
   const start = events.filter(p => p.openedAt <= from).length - 1;
   const spans = [events[start], ...events.slice(start + 1)];
+  const lastTrip = events.filter(p => !p.source && ['home', 'away'].includes(state(p, snapshot))).at(-1);
+  const estimate = !latest || !!latest.source || latest.direction === 'unknown';
+  const reference = estimate ? lastTrip : latest;
   return (
-    <div className='person-history'>
-      <header>
-        Last 7 days{' '}
-        <small>
-          {day.format(snapshot)} · {formatHomeClock(snapshot)}
-        </small>
-      </header>
-      <div role='group' aria-label='Person'>
-        {people.map(p => (
-          <button key={p.id} type='button' aria-pressed={p.id === person.id} onClick={() => select(p.id)}>
-            {p.name}
-          </button>
-        ))}
-      </div>
-      <div className='ph-layout' key={person.id}>
-        <section data-state={current} aria-label={person.name}>
-          <Icon icon={current === 'home' ? 'mdi:home-outline' : current === 'away' ? 'mdi:home-export-outline' : 'mdi:help'} aria-hidden />
-          <h2>{latest?.source && current !== 'uncertain' ? (current === 'home' ? 'On Wi-Fi' : 'Off Wi-Fi') : labels[current]}</h2>
-          {latest?.source === 'baseline' ? (
-            <p>{current === 'uncertain' ? 'Signal unavailable' : 'Wi-Fi status only'}</p>
-          ) : latest ? (
-            <p>
-              {latest.direction === 'unknown' ? 'Signal gap since' : current === 'home' || current === 'away' ? 'Since' : 'Door opened'}{' '}
-              {homeDayStartMs(latest.openedAt) !== today && day.format(latest.openedAt) + ' · '}
-              {formatHomeClock(latest.openedAt)}
-            </p>
-          ) : (
-            <p>No passage history</p>
-          )}
-          <div className='ph-bar' aria-label='Last 24 hours' role='list'>
-            {spans.map((p, i) => {
-              const length = (spans[i + 1]?.openedAt ?? snapshot) - (i ? p.openedAt : from);
-              const mode = p ? state(p, snapshot) : 'uncertain';
-              return (
-                length > 0 && (
-                  <span
-                    key={i}
-                    role='listitem'
-                    aria-label={labels[mode] + ', ' + duration(length)}
-                    data-state={mode}
-                    className={p?.source ? 'ph-estimate' : undefined}
-                    style={{ flex: length }}
-                  />
-                )
-              );
-            })}
-          </div>
-          <div className='ph-scale'>
-            {[0, 6, 12, 18, 24].map(h => (
-              <span key={h}>{formatHomeClock(from + h * hour)}</span>
-            ))}
-          </div>
-          <div className='ph-key'>
-            {['home', 'away', 'uncertain'].map(key => (
-              <span key={key} data-state={key}>
-                {key}
-              </span>
-            ))}
-          </div>
-          {spans.some(p => p?.source && p.direction !== 'unknown') && <small className='ph-note'>Dotted periods use Wi-Fi only</small>}
-        </section>
-        <div>
-          {Array.from(days, ([start, indexes]) => (
-            <article key={start}>
-              <h3>
-                {start === today ? 'Today' : start === yesterday ? 'Yesterday' : day.format(start)}{' '}
-                {start >= yesterday && <small>{day.format(start)}</small>}
-              </h3>
-              <div>
-                {indexes.length ? (
-                  indexes.map(i => <PassageRow key={events[i].openedAt} event={events[i]} prior={events[i - 1]} snapshot={snapshot} />)
-                ) : (
-                  <p>No confirmed trips</p>
-                )}
-              </div>
-            </article>
-          ))}
-          {!!phoneOnly.length && (
-            <details className='ph-diagnostics'>
-              <summary>Wi-Fi changes without a matching door ({phoneOnly.length})</summary>
-              {phoneOnly.map(event => (
-                <div key={event.openedAt}>
-                  <small>{day.format(event.openedAt)}</small>
-                  <PassageRow event={event} snapshot={snapshot} />
-                </div>
-              ))}
-            </details>
-          )}
-          {!!person.diagnostics?.length && (
-            <details className='ph-diagnostics'>
-              <summary>Unconfirmed door signals ({person.diagnostics.length})</summary>
-              <p>These signals could not be matched to a single trip.</p>
-              {person.diagnostics
-                .slice()
-                .reverse()
-                .map(t => (
-                  <p key={t}>
-                    {day.format(t)} · {clock.format(t)}
-                  </p>
-                ))}
-            </details>
-          )}
+    <div className='ph-layout'>
+      <section data-state={current} aria-label={person.name}>
+        <Icon icon={current === 'home' ? 'mdi:home-outline' : current === 'away' ? 'mdi:home-export-outline' : 'mdi:help'} aria-hidden />
+        <h2>{labels[current]}</h2>
+        {reference ? (
+          <p>
+            {estimate
+              ? reference.direction === 'entered'
+                ? 'Last came home'
+                : 'Last went out'
+              : current === 'home' || current === 'away'
+                ? 'Since'
+                : 'Door opened'}{' '}
+            {homeDayStartMs(reference.openedAt) !== today && day.format(reference.openedAt) + ' · '}
+            {formatHomeClock(reference.openedAt)}
+          </p>
+        ) : (
+          <p>No recent trips to show</p>
+        )}
+        <div className='ph-bar' aria-label='Last 24 hours' role='list'>
+          {spans.map((p, i) => {
+            const length = (spans[i + 1]?.openedAt ?? snapshot) - (i ? p.openedAt : from);
+            const mode = p ? state(p, snapshot) : 'uncertain';
+            return (
+              length > 0 && (
+                <span
+                  key={i}
+                  role='listitem'
+                  aria-label={labels[mode] + ', ' + duration(length)}
+                  data-state={mode}
+                  className={p?.source ? 'ph-estimate' : undefined}
+                  style={{ flex: length }}
+                />
+              )
+            );
+          })}
         </div>
+        <div className='ph-scale'>
+          {[0, 6, 12, 18, 24].map(h => (
+            <span key={h}>{formatHomeClock(from + h * hour)}</span>
+          ))}
+        </div>
+        <div className='ph-key'>
+          {(['home', 'away', 'uncertain'] as const).map(key => (
+            <span key={key} data-state={key}>
+              {labels[key]}
+            </span>
+          ))}
+        </div>
+        {spans.some(p => p?.source && p.direction !== 'unknown') && <small className='ph-note'>Dotted times are estimates</small>}
+      </section>
+      <div>
+        {Array.from(days, ([start, indexes]) => (
+          <article key={start}>
+            <h3>
+              {start === today ? 'Today' : start === yesterday ? 'Yesterday' : day.format(start)}{' '}
+              {start >= yesterday && <small>{day.format(start)}</small>}
+            </h3>
+            <div>
+              {indexes.length ? (
+                indexes.map(i => <PassageRow key={events[i].openedAt} event={events[i]} prior={events[i - 1]} snapshot={snapshot} />)
+              ) : (
+                <p>No arrivals or departures recorded</p>
+              )}
+            </div>
+          </article>
+        ))}
+        {!!phoneOnly.length && (
+          <details className='ph-diagnostics'>
+            <summary>Phone activity ({phoneOnly.length})</summary>
+            {phoneOnly.map(event => (
+              <div key={event.openedAt}>
+                <small>{day.format(event.openedAt)}</small>
+                <PassageRow event={event} snapshot={snapshot} />
+              </div>
+            ))}
+          </details>
+        )}
+        {!!person.diagnostics?.length && (
+          <details className='ph-diagnostics'>
+            <summary>Door activity ({person.diagnostics.length})</summary>
+            <p>We couldn’t tell who came or went.</p>
+            {person.diagnostics
+              .slice()
+              .reverse()
+              .map(t => (
+                <p key={t}>
+                  {day.format(t)} · {clock.format(t)}
+                </p>
+              ))}
+          </details>
+        )}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useHass } from '@hakit/core';
 import { HOUSEHOLD } from '../../home/household';
 import { PersonTimeline } from './PersonTimeline';
@@ -10,11 +10,11 @@ export default function ResidentHistory({ initialId, visible }: { initialId: str
   const connection = useHass(s => s.connection);
   const [data, setData] = useState<Snapshot>();
   const [failed, setFailed] = useState(false);
+  const members = useMemo(() => HOUSEHOLD.filter(m => visible.split(',').includes(m.personEntityId)), [visible]);
   useEffect(() => {
     if (!connection) return;
     let active = true;
     let timer: number;
-    const members = HOUSEHOLD.filter(m => visible.split(',').includes(m.personEntityId));
     async function update() {
       if (!connection || !active) return;
       const at = Date.now();
@@ -34,13 +34,14 @@ export default function ResidentHistory({ initialId, visible }: { initialId: str
       active = false;
       window.clearTimeout(timer);
     };
-  }, [connection, visible]);
-  if (!connection || (failed && !data)) return <p role='status'>History unavailable. Retrying…</p>;
-  if (!data) return <p role='status'>Loading timeline…</p>;
+  }, [connection, members]);
+  const offline = !connection || failed;
   return (
-    <>
-      {failed && <p role='status'>Last update failed. Showing saved history.</p>}
-      <PersonTimeline initialId={initialId} people={data.people} snapshot={data.at} />
-    </>
+    <PersonTimeline
+      initialId={initialId}
+      people={data?.people ?? members.map(m => ({ id: m.personEntityId, name: m.name, passages: [] }))}
+      snapshot={data?.at}
+      offline={offline}
+    />
   );
 }
