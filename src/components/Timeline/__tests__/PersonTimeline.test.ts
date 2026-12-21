@@ -87,3 +87,12 @@ it('does not claim a duration across an unresolved opening', () => {
   expect(text('summary')).not.toContain('Away for');
   expect(text('h2')).toBe('Home');
 });
+
+it('separates unmatched phone changes from the trip list', () => {
+  show([{ ...arrival, source: 'phone', status: 'uncertain', confirmedAt: null }]);
+  expect(text('h2')).toBe('On Wi-Fi');
+  expect(text('article')).toContain('No confirmed trips');
+  expect(text('article')).not.toContain('Came home');
+  expect(text('details')).toContain('Wi-Fi connected');
+  expect(container.querySelector('details')?.open).toBe(false);
+});

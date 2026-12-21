@@ -181,3 +181,27 @@
   font-weight: 600;
   color: #e4e4e7;
 }
+
+.person-info-modal.resident-history {
+  max-width: 920px;
+  min-width: 0;
+  height: min(85dvh, 840px);
+  border-radius: var(--radius-card);
+}
+.resident-history .modal-timeline-content {
+  overflow-y: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.resident-history .person-history {
+  max-height: none;
+  overflow: visible;
+}
+@media (max-width: 420px) {
+  .person-info-modal.resident-history {
+    padding: 10px;
+  }
+  .resident-history .person-history article > div {
+    padding-inline: 10px;
+  }
+}

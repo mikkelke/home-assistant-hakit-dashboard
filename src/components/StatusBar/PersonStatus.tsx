@@ -1,11 +1,14 @@
-import { useState, useEffect, useRef } from 'react';
+import { lazy, useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '@iconify/react';
 import type { PersonStatusProps } from '../../types';
 import { getAccessibleHistoryWindow, getHistoryUrl, replaceHistoryState } from '../../utils/navigation';
-import { LazyTimeline } from '../Timeline';
+import { LazyBoundary } from '../Lazy/LazyBoundary';
+import { HOUSEHOLD } from '../../home/household';
 import { useCloseOnRouteAdopted, useSwipeToClose } from '../../hooks';
 import './StatusBar.css';
+
+const ResidentHistory = lazy(() => import('../Timeline/ResidentHistory'));
 
 function timelineHistoryUrl(): string {
   return getHistoryUrl();
@@ -79,9 +82,10 @@ export function PersonAvatar({ entity, entities, hassUrl, size = 'strip', isView
 
 /** A person's avatar; a tap opens their presence timeline. */
 export function PersonStatus({ entity, entities, hassUrl, size = 'sky' }: PersonAvatarProps) {
-  const person = entities?.[entity];
   const look = personLook(entity, entities, hassUrl);
-  const name = look?.name ?? '';
+  const visible = HOUSEHOLD.map(m => m.personEntityId)
+    .filter(id => entities?.[id])
+    .join(',');
 
   const [showInfo, setShowInfo] = useState(false);
   const showInfoRef = useRef(showInfo);
@@ -159,15 +163,14 @@ export function PersonStatus({ entity, entities, hassUrl, size = 'sky' }: Person
 
   const handleModalClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    e.preventDefault();
   };
 
   const modalContent = showInfo ? (
     <div className='person-info-overlay' role='presentation' onClick={handleOverlayClick} onMouseDown={e => e.stopPropagation()}>
       <div
-        className='person-info-modal person-timeline-modal'
+        className='person-info-modal person-timeline-modal resident-history'
         role='dialog'
-        aria-label={`${name} timeline`}
+        aria-label='Person timeline'
         onClick={handleModalClick}
         onMouseDown={e => e.stopPropagation()}
         onTouchStart={handleTouchStart}
@@ -175,13 +178,20 @@ export function PersonStatus({ entity, entities, hassUrl, size = 'sky' }: Person
         onTouchEnd={handleTouchEnd}
       >
         <div className='modal-header'>
-          <span className='modal-title'>{name} Timeline</span>
-          <button className='modal-close modal-close-button' onClick={handleClose} onMouseDown={e => e.stopPropagation()}>
+          <span className='modal-title'>Timeline</span>
+          <button
+            aria-label='Close timeline'
+            className='modal-close modal-close-button'
+            onClick={handleClose}
+            onMouseDown={e => e.stopPropagation()}
+          >
             <Icon icon='mdi:close' />
           </button>
         </div>
         <div className='modal-timeline-content'>
-          <LazyTimeline entityId={entity} entity={person} hassUrl={hassUrl} hours={168} limit={100} />
+          <LazyBoundary fallback={<p>Loading timeline…</p>} error={<p>Could not load timeline</p>}>
+            <ResidentHistory key={visible} initialId={entity} visible={visible} />
+          </LazyBoundary>
         </div>
       </div>
     </div>
@@ -189,7 +199,7 @@ export function PersonStatus({ entity, entities, hassUrl, size = 'sky' }: Person
 
   return (
     <>
-      <button type='button' className='sky-av-slot' onClick={() => setShowInfo(true)} aria-label={`${name}, ${stateWord(look)}`}>
+      <button type='button' className='sky-av-slot' onClick={() => setShowInfo(true)} aria-label={`${look.name}, ${stateWord(look)}`}>
         <AvatarFace look={look} size={size} isViewer={false} />
       </button>
 
