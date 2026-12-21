@@ -413,20 +413,15 @@
   color: #22c55e;
 }
 .sonos-doors--light {
-  justify-content: flex-start;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
 }
-.sonos-ibtn--light {
-  margin-left: auto;
-  width: auto;
-  gap: 0.4rem;
-  padding: 0 0.9rem;
-  border-radius: 20px;
-  font-size: 0.85rem;
-  font-weight: 600;
+.sonos-doors--light > :first-child {
+  justify-self: end;
 }
-.sonos-ibtn--light svg {
-  width: 17px;
-  height: 17px;
+.sonos-doors--light > :last-child {
+  justify-self: start;
 }
 .sonos-ibtn--bare {
   background: none;

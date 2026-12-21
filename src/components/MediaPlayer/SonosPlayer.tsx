@@ -1046,14 +1046,13 @@ export function SonosPlayer({
         {musicLightShown && (
           <button
             type='button'
-            className={`sonos-ibtn sonos-ibtn--light ${musicLightOn ? 'is-open' : ''}`}
+            className={`sonos-ibtn ${musicLightOn ? 'is-open' : ''}`}
             onClick={toggleMusicLight}
             role='switch'
             aria-checked={musicLightOn}
             aria-label='Music lights'
           >
             <Icon icon='mdi:palette' aria-hidden='true' />
-            <span>Music lights</span>
           </button>
         )}
       </div>
