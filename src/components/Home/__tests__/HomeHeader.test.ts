@@ -166,6 +166,12 @@ describe('avatar looks', () => {
       await act(async () => vi.advanceTimersByTimeAsync(1));
       expect(sendMessagePromise).toHaveBeenCalledTimes(1);
       expect(looks('.sky').Kristine).toEqual(['is-uncertain']);
+      for (let i = 0; i < 10; i++) {
+        const updated = { ...personAt(-40, 'home'), last_updated: new Date(now + i * 1000).toISOString() };
+        act(() => store.setState({ entities: world(updated) }));
+        await act(async () => vi.advanceTimersByTimeAsync(1000));
+      }
+      expect(sendMessagePromise).toHaveBeenCalledTimes(1);
       act(() => document.querySelector<HTMLButtonElement>('.sky .sky-av-slot')!.click());
       await act(async () => vi.advanceTimersByTimeAsync(1));
       expect(document.querySelector('.person-history h2')?.textContent).toBe('Not sure');
@@ -175,8 +181,15 @@ describe('avatar looks', () => {
         a: { entered: ['Kristine'], door_opened_at: new Date(now - 30000).toISOString(), decided_at: new Date(now + 15000).toISOString() },
       });
       await act(async () => vi.advanceTimersByTimeAsync(15000));
-      act(() => store.setState({ entities: { ...entities, 'sensor.door_entry': entity('sensor.door_entry', 'entered') } }));
-      await act(async () => vi.advanceTimersByTimeAsync(1600));
+      act(() =>
+        store.setState({
+          entities: {
+            ...entities,
+            'sensor.door_entry': entity('sensor.door_entry', 'entered', { decided_at: new Date(now + 15000).toISOString() }),
+          },
+        })
+      );
+      await act(async () => vi.advanceTimersByTimeAsync(6100));
       for (const scope of ['.sky', '.sky-strip']) expect(looks(scope).Kristine).toEqual(['is-home']);
       expect(document.querySelector('.person-history h2')?.textContent).toBe('Home');
       act(() => store.setState({ entities: world(personAt(16, 'not_home')) }));

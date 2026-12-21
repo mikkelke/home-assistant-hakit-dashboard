@@ -18,28 +18,39 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
     .map(m => m.personEntityId)
     .join(',');
   const members = useMemo(() => HOUSEHOLD.filter(m => visible.split(',').includes(m.personEntityId)), [visible]);
-  const revision = [...members.map(m => m.personEntityId), APARTMENT_DOOR_OPEN_ENTITY, 'sensor.door_entry']
-    .map(id => [entities[id]?.state, entities[id]?.last_updated].join(':'))
+  const revision = [...members.map(m => m.personEntityId), APARTMENT_DOOR_OPEN_ENTITY]
+    .map(id => [entities[id]?.state, entities[id]?.last_changed].join(':'))
+    .concat(String(entities['sensor.door_entry']?.attributes.decided_at))
     .join('|');
   const [data, setData] = useState<Snapshot & { visible: string; connection: typeof connection }>();
   const [failed, setFailed] = useState(false);
   const [viewing, setViewing] = useState(false);
-  const priorRevision = useRef(revision);
+  const request = useRef<(delay: number) => void>(() => {});
+  const viewingRef = useRef(false);
   const snapshot = data?.connection === connection && data?.visible === visible ? data : undefined;
   useEffect(() => {
     if (!connection || !members.length) return;
-    const changed = priorRevision.current !== revision;
-    priorRevision.current = revision;
     let active = true;
     let timer: number;
+    let due = Infinity;
     let pending = false;
-    let followUp = changed;
+    let queued = false;
+    function schedule(delay: number) {
+      if (!active || document.hidden || Date.now() + delay >= due) return;
+      window.clearTimeout(timer);
+      due = Date.now() + delay;
+      timer = window.setTimeout(update, delay);
+    }
     async function update() {
-      if (!connection || !active || pending || document.hidden) return;
+      due = Infinity;
+      if (!connection || !active || document.hidden) return;
+      if (pending) {
+        queued = true;
+        return;
+      }
       pending = true;
       const at = Date.now();
-      let delay = followUp ? 10000 : viewing ? 60000 : 15 * 60000;
-      followUp = false;
+      let delay = 15 * 60000;
       try {
         const people = await readPersonHistory(connection, members, at);
         if (active) {
@@ -51,13 +62,14 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
         delay = 60000;
       } finally {
         pending = false;
-        if (active) timer = window.setTimeout(update, delay);
+        schedule(queued ? 0 : viewingRef.current ? 60000 : delay);
+        queued = false;
       }
     }
     function refresh() {
-      window.clearTimeout(timer);
-      if (!document.hidden) timer = window.setTimeout(update, changed ? 1500 : 0);
+      if (!document.hidden) schedule(0);
     }
+    request.current = schedule;
     refresh();
     document.addEventListener('visibilitychange', refresh);
     return () => {
@@ -65,7 +77,15 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [connection, members, visible, revision, viewing]);
+  }, [connection, members, visible]);
+  useEffect(() => {
+    // Recorder can commit a few seconds after the live entity changed.
+    request.current(6000);
+  }, [revision]);
+  useEffect(() => {
+    viewingRef.current = viewing;
+    if (viewing) request.current(0);
+  }, [viewing]);
   const offline = !connection || failed;
   const people = (snapshot?.people ?? []).map(person => ({
     ...person,
