@@ -1,4 +1,6 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
+import type { Connection } from 'home-assistant-js-websocket';
+import { supportsDeparture, type DepartureCheck } from './departureEstimate';
 import { Icon } from '@iconify/react';
 import { HOME_TIME_ZONE } from '../../config/plan';
 import { formatHomeClock, homeDayStartMs } from '../../energy/homeTime';
@@ -16,10 +18,17 @@ export interface Passage {
 
 interface Props {
   /** Only residents visible to this viewer. One record per opening, times in epoch milliseconds. */
-  people: readonly { id: string; name: string; passages: readonly Passage[]; diagnostics?: readonly number[] }[];
+  people: readonly {
+    id: string;
+    name: string;
+    passages: readonly Passage[];
+    diagnostics?: readonly number[];
+    checks?: ReadonlyMap<number, DepartureCheck>;
+  }[];
   initialId: string;
   snapshot?: number;
   offline?: boolean;
+  connection?: Connection;
 }
 
 const day = new Intl.DateTimeFormat('en-GB', { timeZone: HOME_TIME_ZONE, weekday: 'short', day: 'numeric', month: 'short' });
@@ -102,7 +111,7 @@ function PassageRow({ event, prior, snapshot }: { event: Passage; prior?: Passag
   );
 }
 
-export function PersonTimeline({ people, initialId, snapshot, offline }: Props) {
+export function PersonTimeline({ people, initialId, snapshot, offline, connection }: Props) {
   const [id, select] = useState(initialId);
   const person = people.find(p => p.id === id) ?? people[0];
   if (!person) return <p role='status'>No visible residents</p>;
@@ -127,7 +136,7 @@ export function PersonTimeline({ people, initialId, snapshot, offline }: Props) 
         <p role='status'>{snapshot == null ? 'Can’t load the timeline. Trying again…' : 'Showing the last update. Trying again…'}</p>
       )}
       {snapshot != null ? (
-        <History key={person.id} person={person} snapshot={snapshot} />
+        <History key={person.id} connection={connection} person={person} snapshot={snapshot} />
       ) : (
         !offline && (
           <div className='ph-layout ph-loading' role='status' aria-label='Loading timeline'>
@@ -147,7 +156,34 @@ export function PersonTimeline({ people, initialId, snapshot, offline }: Props) 
   );
 }
 
-function History({ person, snapshot }: { person: Props['people'][number]; snapshot: number }) {
+function DepartureNote({ check, connection, arrival }: { check: DepartureCheck; connection: Connection; arrival: number }) {
+  const [likely, setLikely] = useState<boolean>();
+  const { opened, closed, disconnected, area, room } = check;
+  useEffect(() => {
+    let active = true;
+    supportsDeparture(connection, { opened, closed, disconnected, area, room }).then(
+      supported => {
+        if (active) setLikely(supported);
+      },
+      () => {
+        if (active) setLikely(false);
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, [connection, opened, closed, disconnected, area, room]);
+  if (likely == null) return <>…</>;
+  if (!likely) return <>No departure recorded</>;
+  return (
+    <>
+      Likely went out around {formatHomeClock(check.closed)}
+      {homeDayStartMs(check.closed) !== homeDayStartMs(arrival) && ' · ' + day.format(check.closed)}
+    </>
+  );
+}
+
+function History({ person, snapshot, connection }: { person: Props['people'][number]; snapshot: number; connection?: Connection }) {
   const events = person.passages.filter(p => p.openedAt <= snapshot).sort((a, b) => a.openedAt - b.openedAt);
   const latest = events.at(-1);
   const phoneOnly = events.filter(e => e.source === 'phone').reverse();
@@ -155,13 +191,24 @@ function History({ person, snapshot }: { person: Props['people'][number]; snapsh
   const today = homeDayStartMs(snapshot);
   const yesterday = homeDayStartMs(today - 1);
   const days = new Map<number, number[]>([[today, []]]);
-  const gaps = new Map<number, string>();
+  const gaps = new Map<number, React.ReactNode>();
   let newer: number | undefined;
   for (let i = events.length - 1; i >= 0; --i) {
     if (events[i].source || events[i].direction === 'unknown') continue;
     const mode = state(events[i], snapshot);
     if (newer != null && (mode === 'home' || mode === 'away') && state(events[newer], snapshot) === mode) {
-      gaps.set(newer, mode === 'home' ? 'No departure recorded' : 'No arrival recorded');
+      const arrival = events[newer].openedAt;
+      const check = mode === 'home' && person.checks?.get(arrival);
+      gaps.set(
+        newer,
+        check && connection ? (
+          <DepartureNote key={`${check.closed}-${check.disconnected}`} check={check} connection={connection} arrival={arrival} />
+        ) : mode === 'home' ? (
+          'No departure recorded'
+        ) : (
+          'No arrival recorded'
+        )
+      );
     }
     newer = i;
     const start = homeDayStartMs(events[i].openedAt);

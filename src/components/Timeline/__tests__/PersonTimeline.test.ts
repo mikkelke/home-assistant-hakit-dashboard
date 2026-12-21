@@ -150,3 +150,43 @@ it.each(['entered', 'left'] as const)('explains consecutive %s events even acros
   expect(container.querySelector('article details')?.nextElementSibling?.className).toBe('ph-gap');
   expect(text('summary')).not.toContain(' for ');
 });
+
+it.each(['match', 'visitor', 'restart', 'missing', 'return', 'offline'])(
+  'shows a qualified departure only with supporting evidence (%s)',
+  async scenario => {
+    const closed = now - 2 * hour;
+    const check = { opened: closed - 300000, closed, disconnected: closed + 260000, area: 'sensor.area', room: 'sensor.room' };
+    const point = (seconds: number, s: string) => ({ lu: closed / 1000 + seconds, s });
+    const sendMessagePromise = vi.fn(async () => {
+      if (scenario === 'offline') throw new Error('offline');
+      return {
+        'sensor.untracked_visitor': [point(-350, scenario === 'visitor' ? 'possible' : 'none')],
+        'sensor.ble_proxy_landing_uptime': [point(-10, '200'), point(50, scenario === 'restart' ? '1' : '260'), point(110, '320')],
+        'sensor.area': [point(-110, 'Hallway'), point(25, 'Landing'), point(100, 'unknown')],
+        'sensor.room': scenario === 'missing' ? [] : [point(50, 'unknown'), point(180, scenario === 'return' ? 'Kitchen' : 'unknown')],
+      };
+    });
+    root = createRoot(container);
+    await act(async () =>
+      root.render(
+        createElement(PersonTimeline, {
+          people: [
+            {
+              id: 'a',
+              name: 'A',
+              passages: [{ ...arrival, openedAt: closed - hour, confirmedAt: closed - hour + 2000 }, arrival],
+              checks: new Map([[arrival.openedAt, check]]),
+            },
+          ],
+          initialId: 'a',
+          snapshot: now,
+          connection: { sendMessagePromise } as unknown as import('home-assistant-js-websocket').Connection,
+        })
+      )
+    );
+    expect(text('.ph-gap')).toBe(scenario === 'match' ? 'Likely went out around 01:30' : 'No departure recorded');
+    expect(text('h2')).toBe('Home');
+    expect(container.querySelectorAll('article summary')).toHaveLength(2);
+    expect(sendMessagePromise).toHaveBeenCalledTimes(1);
+  }
+);

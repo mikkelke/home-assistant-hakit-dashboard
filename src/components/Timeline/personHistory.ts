@@ -3,6 +3,7 @@ import { APARTMENT_DOOR_OPEN_ENTITY } from '../../config/entities';
 import { toAttributePoints, toPoints, type HistoryPoint } from '../../home/eventHistory';
 import type { HouseholdMember } from '../../home/household';
 import type { RawHistoryEntry } from '../../utils/temperatureHistory';
+import { departureChecks } from './departureEstimate';
 import type { Passage } from './PersonTimeline';
 
 type History = Record<string, (RawHistoryEntry & { a?: Record<string, unknown> })[]>;
@@ -124,7 +125,8 @@ export function personHistory(raw: History, member: HouseholdMember, now: number
       timeline.push({ openedAt: t, direction: prev.direction, status: 'uncertain', source: 'baseline', confirmedAt: null });
   }
   timeline.sort((a, b) => a.openedAt - b.openedAt);
-  return { id: member.personEntityId, name: member.name, passages: timeline, diagnostics };
+  const checks = departureChecks(member, timeline, phone, door, labels, restarts);
+  return { id: member.personEntityId, name: member.name, passages: timeline, diagnostics, checks };
 }
 
 export async function readPersonHistory(connection: Connection, members: readonly HouseholdMember[], now: number) {

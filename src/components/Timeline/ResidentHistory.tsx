@@ -39,6 +39,7 @@ export default function ResidentHistory({ initialId, visible }: { initialId: str
   return (
     <PersonTimeline
       initialId={initialId}
+      connection={connection ?? undefined}
       people={data?.people ?? members.map(m => ({ id: m.personEntityId, name: m.name, passages: [] }))}
       snapshot={data?.at}
       offline={offline}
