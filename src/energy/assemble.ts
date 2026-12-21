@@ -312,15 +312,8 @@ export interface LivePowerView {
   untrackedWatts: number | null; // max(0, gridW − totalTopLevelWatts); null when gridW is null
 }
 
-/** Assembles the Live tab's "Drawing now" list from already-resolved power readings — pure, no
- * React/HA-entity types: the caller resolves each device's current watts (`powerByStatId`, keyed by
- * `statId`, present only for a device with a usable reading right now) and the grid's own watts
- * (`gridW`) ahead of time (see `LiveTab`'s `powerOf` helper). Devices below `LIVE_POWER_MIN_WATTS`
- * or without a reading at all are omitted entirely (not even as a 0 W row) — a reading that low is
- * noise, not "drawing". Mirrors `assembleDevices`' parent/child tree: a device whose `parentStatId`
- * names another QUALIFYING device nests under it and is excluded from the top-level ranking/sum
- * (its watts are already part of its parent's own reading); everything else — no parent declared,
- * or a parent that didn't qualify — is top-level, so a reading is never silently dropped. */
+/** A meter already includes every downstream load, even across a missing reading.
+ * Attach each live load to its nearest reporting ancestor so only independent readings add to the total. */
 export function assembleLivePower(devicePrefs: DevicePref[], powerByStatId: Record<string, number>, gridW: number | null): LivePowerView {
   const usageByStatId = new Map<string, LiveDeviceUsage>();
 
@@ -330,11 +323,18 @@ export function assembleLivePower(devicePrefs: DevicePref[], powerByStatId: Reco
     usageByStatId.set(pref.statId, { statId: pref.statId, name: pref.name, watts });
   }
 
+  const parents = new Map(devicePrefs.map(pref => [pref.statId, pref.parentStatId]));
   const topLevel: LiveDeviceUsage[] = [];
   for (const pref of devicePrefs) {
     const usage = usageByStatId.get(pref.statId);
     if (!usage) continue; // no power reading, or below the noise floor — omitted entirely
-    const parent = pref.parentStatId != null ? usageByStatId.get(pref.parentStatId) : undefined;
+    let id = pref.parentStatId;
+    const seen = new Set<string>();
+    while (id && !usageByStatId.has(id) && !seen.has(id)) {
+      seen.add(id);
+      id = parents.get(id);
+    }
+    const parent = id ? usageByStatId.get(id) : undefined;
     if (parent) {
       (parent.children ??= []).push(usage);
     } else {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import type { DeviceUsage, Period } from '../../energy';
 import { krValue } from '../../energy/planView';
 import type { RoomUsage } from '../../energy/roomsView';
@@ -20,29 +20,32 @@ interface RoomSheetProps {
 export function RoomSheet({ room, period, anchorStartMs, rangeEndMs, periodLabel, powerByStatId, onClose }: RoomSheetProps) {
   const [device, setDevice] = useState<DeviceUsage | null>(null);
 
-  const row = (item: DeviceUsage, child: boolean) => {
+  const row = (item: DeviceUsage, depth: number): ReactNode => {
     const watts = powerByStatId[item.statId];
     return (
-      <button
-        key={item.statId}
-        type='button'
-        className={`ev-drow ${child ? 'ev-drow--child' : ''}`}
-        disabled={item.kWh <= 0}
-        onClick={() => setDevice(item)}
-      >
-        <span className='ev-rmain'>
-          <span className='ev-rname'>{item.name}</span>
-          {watts != null && watts >= 1 && (
-            <span className='ev-rsub'>
-              <span className='plan-chip plan-chip--tiny plan-chip--ghost'>{Math.round(watts).toLocaleString('da-DK')} W now</span>
-            </span>
-          )}
-        </span>
-        <span className='ev-rnum'>
-          <b>{krValue(item.kWh, 2)} kWh</b>
-          <small>{item.costKr != null ? `≈ ${krValue(item.costKr)} kr` : '—'}</small>
-        </span>
-      </button>
+      <Fragment key={item.statId}>
+        <button
+          type='button'
+          className='ev-drow'
+          style={{ paddingInlineStart: `min(${2 + depth * 14}px, 25%)` }}
+          disabled={item.kWh <= 0}
+          onClick={() => setDevice(item)}
+        >
+          <span className='ev-rmain'>
+            <span className='ev-rname'>{item.name}</span>
+            {watts != null && watts > 0 && (
+              <span className='ev-rsub'>
+                <span className='plan-chip plan-chip--tiny plan-chip--ghost'>{krValue(watts, watts < 10 ? 1 : 0)} W now</span>
+              </span>
+            )}
+          </span>
+          <span className='ev-rnum'>
+            <b>{krValue(item.kWh, item.kWh < 0.1 ? 3 : 2)} kWh</b>
+            <small>{item.costKr != null ? `≈ ${krValue(item.costKr)} kr` : '—'}</small>
+          </span>
+        </button>
+        {item.children?.map(child => row(child, depth + 1))}
+      </Fragment>
     );
   };
 
@@ -65,7 +68,7 @@ export function RoomSheet({ room, period, anchorStartMs, rangeEndMs, periodLabel
             )}
           </div>
           <div className='ev-list'>
-            {room.devices.map(item => [row(item, false), ...(item.children ?? []).map(child => row(child, true))])}
+            {room.devices.map(item => row(item, 0))}
             {room.devices.length === 0 && <p className='plan-note'>No use recorded yet</p>}
           </div>
         </div>

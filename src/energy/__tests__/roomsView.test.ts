@@ -63,6 +63,26 @@ describe('groupRooms', () => {
     expect(view.rooms.some(room => room.key === 'office')).toBe(false);
   });
 
+  it.each([15, undefined])('counts nested loads once with a downstream switch reading of %s W', switchWatts => {
+    const chain = ['Supply', 'Core', 'Switch', 'Access point'].map((name, i, names) => ({
+      name,
+      statId: name,
+      parentStatId: names[i - 1],
+    }));
+    const readings: Record<string, number> = { Supply: 80, Core: 44, 'Access point': 6 };
+    if (switchWatts != null) readings.Switch = switchWatts;
+    const power = assembleLivePower(chain, readings, 100);
+    const energy = assembleDevices(chain, { Supply: row(8), Core: row(4.4), Switch: row(1.5), 'Access point': row(0.6) }, bars, {
+      kWh: 10,
+      costKr: 20,
+    });
+    const room = groupRooms({ prefs: chain, areaOf, areas, devices: energy, live: power }).rooms[0];
+    expect(room.watts).toBe(80);
+    expect(room.kWh).toBe(8);
+    expect(room.top).toEqual({ name: 'Access point', watts: 6 });
+    expect(power.untrackedWatts).toBe(20);
+  });
+
   it('names the biggest single draw, a child rather than the parent containing it', () => {
     expect(byKey('technical_room').top).toEqual({ name: 'Server', watts: 118 });
     expect(byKey('kitchen').top).toEqual({ name: 'Dishwasher', watts: 540 });
