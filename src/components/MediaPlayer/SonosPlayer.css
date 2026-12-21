@@ -412,7 +412,11 @@
   background: rgba(34, 197, 94, 0.16);
   color: #22c55e;
 }
+.sonos-doors--light {
+  justify-content: flex-start;
+}
 .sonos-ibtn--light {
+  margin-left: auto;
   width: auto;
   gap: 0.4rem;
   padding: 0 0.9rem;

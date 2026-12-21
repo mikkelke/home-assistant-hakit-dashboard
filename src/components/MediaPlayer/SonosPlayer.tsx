@@ -1029,24 +1029,11 @@ export function SonosPlayer({
       )}
 
       {/* Doors */}
-      <div className='sonos-doors'>
+      <div className={`sonos-doors ${musicLightShown ? 'sonos-doors--light' : ''}`}>
         <button type='button' className='sonos-ibtn' onClick={openGroupModal} aria-label='Speakers' title='Speakers'>
           <Icon icon='mdi:speaker-multiple' aria-hidden='true' />
           {hasGroup && <span className='sonos-badge'>{groupMembers.length}</span>}
         </button>
-        {musicLightShown && (
-          <button
-            type='button'
-            className={`sonos-ibtn sonos-ibtn--light ${musicLightOn ? 'is-open' : ''}`}
-            onClick={toggleMusicLight}
-            role='switch'
-            aria-checked={musicLightOn}
-            aria-label='Musiklys'
-          >
-            <Icon icon='mdi:palette' aria-hidden='true' />
-            <span>Musiklys</span>
-          </button>
-        )}
         <button
           type='button'
           className='sonos-ibtn sonos-ibtn--bare'
@@ -1056,6 +1043,19 @@ export function SonosPlayer({
         >
           {sourceMark}
         </button>
+        {musicLightShown && (
+          <button
+            type='button'
+            className={`sonos-ibtn sonos-ibtn--light ${musicLightOn ? 'is-open' : ''}`}
+            onClick={toggleMusicLight}
+            role='switch'
+            aria-checked={musicLightOn}
+            aria-label='Music lights'
+          >
+            <Icon icon='mdi:palette' aria-hidden='true' />
+            <span>Music lights</span>
+          </button>
+        )}
       </div>
 
       {/* Keep playing while docked - the standalone RoomDetail toggle folded into this
