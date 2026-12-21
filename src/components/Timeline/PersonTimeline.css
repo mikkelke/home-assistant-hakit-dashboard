@@ -15,7 +15,7 @@
   }
   [data-state='uncertain'],
   [data-state='pending'] {
-    --tone: var(--accent-gold);
+    --tone: var(--text-2);
   }
   header,
   .ph-scale,
@@ -72,6 +72,7 @@
     padding: 4px 16px;
   }
   section {
+    min-height: 216px;
     padding: 20px;
     margin-bottom: 20px;
     background: linear-gradient(120deg, color-mix(in srgb, var(--tone) 13%, var(--panel)), var(--panel));
@@ -115,7 +116,7 @@
     min-width: 3px;
   }
   .ph-bar :is([data-state='uncertain'], [data-state='pending']) {
-    background: repeating-linear-gradient(120deg, #665336 0 4px, var(--tone) 4px 6px);
+    background: color-mix(in srgb, var(--tone) 36%, transparent);
   }
   .ph-scale {
     font-size: var(--fs-caption);
@@ -124,7 +125,6 @@
     display: flex;
     gap: 12px;
     margin-top: 16px;
-    text-transform: capitalize;
     font-size: var(--fs-label);
     flex-wrap: wrap;
   }
@@ -161,7 +161,7 @@
   summary::-webkit-details-marker {
     display: none;
   }
-  summary span {
+  summary .ph-action {
     flex: 1;
   }
   summary small {
@@ -238,4 +238,26 @@
 }
 .person-history .ph-diagnostics[open] summary::after {
   content: '−';
+}
+.person-history .ph-loading {
+  i {
+    display: block;
+    height: 72px;
+    background: var(--panel);
+    border-radius: var(--radius-card);
+    margin-bottom: 12px;
+  }
+  i:first-child {
+    width: 35%;
+    height: 22px;
+  }
+  section i {
+    background: var(--chip-rim);
+    height: 12px;
+    width: 58%;
+    border-radius: var(--radius-chip);
+  }
+  section i:first-child {
+    height: 34px;
+  }
 }

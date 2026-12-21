@@ -46,16 +46,16 @@ it('uses the crossing time and elapsed time across the spring clock change, with
   expect(text('summary')).toContain('Away for 4 hr 0 min');
   expect(text('dl')).toBe('Wi-Fi connected03:29:55Door opened03:30:00Door closed03:30:05Confirmed03:30:45');
   expect(text('article + article h3')).toContain('Yesterday');
-  expect(bars()).toEqual(['Uncertain, 19 hr 0 min', 'Away, 4 hr 0 min', 'Home, 1 hr 0 min']);
+  expect(bars()).toEqual(['Not sure, 19 hr 0 min', 'Away, 4 hr 0 min', 'Home, 1 hr 0 min']);
 });
 
 it('carries forward the last known state at the left edge and clears the view when switching people', () => {
   show([{ ...arrival, openedAt: now - 32 * hour, confirmedAt: now - 31 * hour }]);
   expect(bars()).toEqual(['Home, 24 hr 0 min']);
   act(() => container.querySelectorAll('button')[1].click());
-  expect(text('h2')).toBe('Uncertain');
+  expect(text('h2')).toBe('Not sure');
   expect(text('summary')).toBeUndefined();
-  expect(bars()).toEqual(['Uncertain, 24 hr 0 min']);
+  expect(bars()).toEqual(['Not sure, 24 hr 0 min']);
 });
 
 it.each(['pending', 'uncertain', 'confirmed'] as const)('does not present a %s event as certain before confirmation', status => {
@@ -63,7 +63,7 @@ it.each(['pending', 'uncertain', 'confirmed'] as const)('does not present a %s e
     { ...arrival, status, confirmedAt: now + 1, wifiAt: now + 1000 },
     { ...arrival, openedAt: now + hour },
   ]);
-  expect(text('h2')).toBe(status === 'pending' ? 'Pending' : 'Uncertain');
+  expect(text('h2')).toBe(status === 'pending' ? 'Checking…' : 'Not sure');
   expect(text('summary')).toContain('Possible arrival');
   expect(text('dl')).not.toMatch(/Wi-Fi|Confirmed/);
   expect(container.querySelectorAll('summary')).toHaveLength(1);
@@ -71,11 +71,11 @@ it.each(['pending', 'uncertain', 'confirmed'] as const)('does not present a %s e
 
 it('shows a signal gap without inventing a trip or extending the last known state', () => {
   show([arrival, { openedAt: now - 60000, direction: 'unknown', status: 'uncertain', confirmedAt: null }]);
-  expect(text('h2')).toBe('Uncertain');
-  expect(text('section p')).toContain('Signal gap since');
+  expect(text('h2')).toBe('Not sure');
+  expect(text('section p')).toContain('Last came home 03:30');
   expect(container.querySelectorAll('summary')).toHaveLength(1);
   expect(text('summary')).toContain('Came home');
-  expect(bars()).toEqual(['Uncertain, 23 hr 0 min', 'Home, 59 min', 'Uncertain, 1 min']);
+  expect(bars()).toEqual(['Not sure, 23 hr 0 min', 'Home, 59 min', 'Not sure, 1 min']);
 });
 
 it('does not claim a duration across an unresolved opening', () => {
@@ -90,9 +90,41 @@ it('does not claim a duration across an unresolved opening', () => {
 
 it('separates unmatched phone changes from the trip list', () => {
   show([{ ...arrival, source: 'phone', status: 'uncertain', confirmedAt: null }]);
-  expect(text('h2')).toBe('On Wi-Fi');
-  expect(text('article')).toContain('No confirmed trips');
+  expect(text('h2')).toBe('Not sure');
+  expect(text('article')).toContain('No arrivals or departures recorded');
   expect(text('article')).not.toContain('Came home');
   expect(text('details')).toContain('Wi-Fi connected');
   expect(container.querySelector('details')?.open).toBe(false);
+});
+
+it('keeps the person selected while loading and never previews a made-up status', () => {
+  root = createRoot(container);
+  const render = (snapshot?: number, offline = false) =>
+    act(() =>
+      root.render(
+        createElement(PersonTimeline, {
+          people: [
+            { id: 'a', name: 'A', passages: [] },
+            { id: 'b', name: 'B', passages: [arrival] },
+          ],
+          initialId: 'a',
+          snapshot,
+          offline,
+        })
+      )
+    );
+  render();
+  const button = container.querySelectorAll('button')[1];
+  act(() => button.click());
+  expect(text('h2')).toBeUndefined();
+  expect(container.querySelector('[role=status]')).toBeTruthy();
+  render(undefined, true);
+  expect(text('[role=status]')).toContain('Trying again');
+  render(now);
+  expect(button.getAttribute('aria-pressed')).toBe('true');
+  expect(text('h2')).toBe('Home');
+  expect(container.querySelector('[role=status]')).toBeNull();
+  render(now, true);
+  expect(text('h2')).toBe('Home');
+  expect(text('[role=status]')).toContain('last update');
 });
