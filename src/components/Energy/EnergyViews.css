@@ -317,8 +317,9 @@ button.ev-drow:not(:disabled) {
   min-height: 48px;
 }
 
-.ev-drow--child {
-  padding-left: 16px;
+.ev-drow .ev-rname {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .ev-drow:disabled {
