@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { handleStaleChunk, loadedByUpdate } from '../updateCheck';
+import { handleStaleChunk, loadedByUpdate, refreshEntryCache } from '../updateCheck';
 
 const NOW = Date.parse('2026-10-16T08:00:00Z');
 
@@ -117,5 +117,32 @@ describe('handleStaleChunk', () => {
     vi.setSystemTime(NOW + 100);
     handleStaleChunk(new Event('vite:preloadError', { cancelable: true }));
     expect(replace).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('refreshEntryCache', () => {
+  it('refreshes the original iframe URL after an update without changing the open tab', () => {
+    const href = 'https://ha.example/local/ha-dashboard/index.html?entry=seed&_v=123#energy=rooms';
+    const request = vi.fn().mockResolvedValue(new Response());
+    vi.stubGlobal('window', { location: { href } });
+    vi.stubGlobal('fetch', request);
+    refreshEntryCache();
+    expect(request).toHaveBeenCalledWith(
+      'https://ha.example/local/ha-dashboard/index.html?entry=seed',
+      expect.objectContaining({ cache: 'reload' })
+    );
+    expect(window.location.href).toBe(href);
+  });
+
+  it('skips ordinary opens and tolerates a network change during the refresh', async () => {
+    withGuard(null);
+    const request = vi.fn().mockRejectedValue(new TypeError('offline'));
+    vi.stubGlobal('fetch', request);
+    refreshEntryCache();
+    expect(request).not.toHaveBeenCalled();
+    withGuard(null, NOW);
+    refreshEntryCache();
+    await Promise.resolve();
+    expect(request).toHaveBeenCalledOnce();
   });
 });

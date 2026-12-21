@@ -102,9 +102,19 @@ export function handleStaleChunk(event: Event) {
   reloadFor(guard);
 }
 
+// Lovelace remounts the original URL. A reload with _v refreshes only the nonce URL in the HTTP cache.
+export function refreshEntryCache() {
+  const entry = new URL(window.location.href);
+  if (!entry.pathname.endsWith('/index.html') || !entry.searchParams.has('_v')) return;
+  entry.searchParams.delete('_v');
+  entry.hash = '';
+  void fetch(entry.href, { cache: 'reload', signal: AbortSignal.timeout?.(VERSION_REQUEST_TIMEOUT_MS) }).catch(() => {});
+}
+
 export function startUpdateCheck() {
   if (typeof window === 'undefined' || import.meta.env.DEV) return;
 
+  refreshEntryCache();
   let checking = false;
   const run = () => {
     if (checking) return;
