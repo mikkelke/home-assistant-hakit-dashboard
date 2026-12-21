@@ -67,6 +67,53 @@ describe('personal timeline', () => {
     );
     expect(result.passages.map(p => p.source)).toEqual(['baseline', 'baseline', 'baseline', 'phone']);
   });
+  it.each([
+    [0.459, 'not_home', false, true],
+    [13.419, 'not_home', false, true],
+    [31, 'not_home', false, false],
+    [0.459, 'home', false, false],
+    [1, 'not_home', true, false],
+  ] as const)('checks a %ss gap ending in %s with door activity %s', (gap, state, opened, continuous) => {
+    const { passages } = personHistory(
+      {
+        ...data,
+        [door]: opened ? [...data[door], point(600.2, 'on'), point(600.6, 'off')] : data[door],
+        [who.personEntityId]: [...data[who.personEntityId], point(600, 'unknown'), point(600 + gap, state)],
+      },
+      who,
+      now
+    );
+    expect(passages.filter(p => p.status === 'confirmed')).toHaveLength(1);
+    if (continuous) expect(passages.at(-1)).toMatchObject({ status: 'confirmed', direction: 'left', openedAt: at(0) });
+    else expect(passages.at(-1)?.source).toBe('baseline');
+  });
+  it('still marks a later unmatched opening after recovery', () => {
+    const { passages } = personHistory(
+      {
+        ...data,
+        [door]: [...data[door], point(900, 'on'), point(904, 'off')],
+        'sensor.door_entry': [label(0), label(900, 'entered')],
+        [who.personEntityId]: [...data[who.personEntityId], point(600, 'unknown'), point(601, 'not_home')],
+      },
+      who,
+      now
+    );
+    expect(passages.at(-1)).toMatchObject({ status: 'uncertain', openedAt: at(900) });
+  });
+  it('preserves an actual return after a brief interruption', () => {
+    const { passages } = personHistory(
+      {
+        ...data,
+        [door]: [...data[door], point(900, 'on'), point(904, 'off')],
+        'sensor.door_entry': [label(0), label(900, 'entered')],
+        [who.personEntityId]: [...data[who.personEntityId], point(600, 'unknown'), point(601, 'not_home'), point(930, 'home')],
+      },
+      who,
+      now
+    );
+    expect(passages.map(p => p.direction)).toEqual(['entered', 'left', 'entered']);
+    expect(passages.at(-1)).toMatchObject({ status: 'confirmed', openedAt: at(900) });
+  });
   it('requests only visible residents and the evidence series for the past week', async () => {
     const sendMessagePromise = vi
       .fn<(query: { entity_ids: string[]; start_time: string; end_time: string }) => Promise<object>>()
