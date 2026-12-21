@@ -25,6 +25,19 @@ function at(rows: HistoryPoint[], time: number) {
   return rows.filter(p => p.ts <= time).at(-1)?.state;
 }
 
+export function unnamedOpening(labels: AttributePoint[], opened: number) {
+  const decisions = labels.filter(p => {
+    const t = Date.parse(String(p.attributes.door_opened_at));
+    return opened >= t - 2000 && opened < t + 1000;
+  });
+  if (decisions.length !== 1) return false;
+  const { entered, left, decided_at } = decisions[0].attributes;
+  const decided = Date.parse(String(decided_at));
+  if (!(decided >= opened && decided <= opened + 90000) || !Array.isArray(entered) || entered.length || !Array.isArray(left) || left.length)
+    return false;
+  return true;
+}
+
 // Only explain gaps between two confirmed arrivals. Never add a passage or change its direction.
 export function departureChecks(
   member: HouseholdMember,
@@ -61,21 +74,7 @@ export function departureChecks(
     )
       continue;
     if (during(restarts, opened, disconnected).length) continue;
-    const decisions = labels.filter(p => {
-      const t = Date.parse(String(p.attributes.door_opened_at));
-      return opened >= t - 2000 && opened < t + 1000;
-    });
-    if (decisions.length !== 1) continue;
-    const { entered, left, decided_at } = decisions[0].attributes;
-    const decided = Date.parse(String(decided_at));
-    if (
-      !(decided >= opened && decided <= opened + 90000) ||
-      !Array.isArray(entered) ||
-      entered.length ||
-      !Array.isArray(left) ||
-      left.length
-    )
-      continue;
+    if (!unnamedOpening(labels, opened)) continue;
     checks.set(after.openedAt, { opened, closed, disconnected, area, room: `sensor.${member.key}_ble_room` });
   }
   return checks;

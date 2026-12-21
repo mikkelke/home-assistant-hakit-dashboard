@@ -8,7 +8,7 @@ import { formatHomeClock, homeDayStartMs } from '../../energy/homeTime';
 import './PersonTimeline.css';
 
 export interface Passage {
-  source?: 'phone' | 'baseline';
+  source?: 'phone' | 'baseline' | 'return';
   openedAt: number;
   closedAt?: number | null;
   wifiAt?: number | null;
@@ -55,9 +55,18 @@ function PassageRow({ event, prior, snapshot }: { event: Passage; prior?: Passag
   const previous = prior && state(prior, snapshot);
   const known = current === 'home' || current === 'away';
   const arrival = event.direction === 'entered';
-  const title = known ? (arrival ? 'Came home' : 'Went out') : arrival ? 'Possible arrival' : 'Possible departure';
+  const title =
+    event.source === 'return'
+      ? 'Likely came home'
+      : known
+        ? arrival
+          ? 'Came home'
+          : 'Went out'
+        : arrival
+          ? 'Possible arrival'
+          : 'Possible departure';
   const subtitle =
-    known && prior && !prior.source && previous === (arrival ? 'away' : 'home')
+    known && !event.source && prior && !prior.source && previous === (arrival ? 'away' : 'home')
       ? `${labels[previous]} for ${duration(event.openedAt - prior.openedAt).toLowerCase()}`
       : known
         ? null
@@ -156,7 +165,7 @@ function History({ person, snapshot, connection }: { person: Props['people'][num
   const gaps = new Map<number, React.ReactNode>();
   let newer: number | undefined;
   for (let i = events.length - 1; i >= 0; --i) {
-    if (events[i].source || events[i].direction === 'unknown') continue;
+    if ((events[i].source && events[i].source !== 'return') || events[i].direction === 'unknown') continue;
     const mode = state(events[i], snapshot);
     if (newer != null && (mode === 'home' || mode === 'away') && state(events[newer], snapshot) === mode) {
       const arrival = events[newer].openedAt;
@@ -196,7 +205,11 @@ function History({ person, snapshot, connection }: { person: Props['people'][num
         />
         <h2>{labels[current]}</h2>
         {current === 'likely' ? (
-          <p>Arrival time unknown</p>
+          <p>
+            {latest?.source === 'return'
+              ? `Around ${homeDayStartMs(latest.openedAt) !== today ? day.format(latest.openedAt) + ' · ' : ''}${formatHomeClock(latest.openedAt)}`
+              : 'Arrival time unknown'}
+          </p>
         ) : reference ? (
           <p>
             {estimate
@@ -221,9 +234,9 @@ function History({ person, snapshot, connection }: { person: Props['people'][num
                 <span
                   key={i}
                   role='listitem'
-                  aria-label={labels[mode] + ', ' + duration(length)}
+                  aria-label={(p?.source === 'return' ? labels.likely : labels[mode]) + ', ' + duration(length)}
                   data-state={mode}
-                  className={p?.source ? 'ph-estimate' : undefined}
+                  className={p?.source === 'return' ? 'ph-return' : p?.source ? 'ph-estimate' : undefined}
                   style={{ flex: length }}
                 />
               )
@@ -241,8 +254,15 @@ function History({ person, snapshot, connection }: { person: Props['people'][num
               {labels[key]}
             </span>
           ))}
+          {spans.some(p => p?.source === 'return') && (
+            <span data-state='home' className='ph-return'>
+              Likely home
+            </span>
+          )}
         </div>
-        {spans.some(p => p?.source && p.direction !== 'unknown') && <small className='ph-note'>Dotted times are estimates</small>}
+        {spans.some(p => p?.source && p.source !== 'return' && p.direction !== 'unknown') && (
+          <small className='ph-note'>Dotted times are estimates</small>
+        )}
       </section>
       <div>
         {Array.from(days, ([start, indexes]) => (
