@@ -8,7 +8,7 @@ import { formatHomeClock } from '../../energy/homeTime';
 import { krValue, peakHoursFromTariffs, peakWindows } from '../../energy/planView';
 import { assignPriceBands, PRICE_BAND_LABEL } from '../../energy/priceBands';
 import { buildHourlyPrices } from '../../energy/priceTimeline';
-import { flowNodes, groupRooms, liveLeaves } from '../../energy/roomsView';
+import { flowNodes, groupRooms, liveHighlights } from '../../energy/roomsView';
 import { parseRawPoints } from '../../energy/useEnergyView';
 import { readWatts, useLivePower } from '../../energy/useLivePower';
 import { useRoomResolver } from '../../energy/useRoomResolver';
@@ -111,7 +111,7 @@ export function LiveTab({ config, todayStartMs, nowMs }: LiveTabProps) {
     const appliancePower = new Set(PLAN_APPLIANCES.map(a => a.powerEntityId));
     const byStatId = new Map(config.devices.map(device => [device.statId, device]));
     const draws = (live?.devices ?? [])
-      .flatMap(liveLeaves)
+      .flatMap(liveHighlights)
       .filter(device => device.watts >= TILE_MIN_W && !appliancePower.has(byStatId.get(device.statId)?.powerEntityId ?? ''))
       .sort((a, b) => b.watts - a.watts);
     for (const device of draws.slice(0, Math.max(0, MAX_TILES - out.length))) {

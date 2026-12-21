@@ -61,8 +61,9 @@ function roomKeys(prefs: readonly DevicePref[], areaOf: (entityId: string) => st
   return keys;
 }
 
-export function liveLeaves(device: LiveDeviceUsage): LiveDeviceUsage[] {
-  return device.children?.length ? device.children.flatMap(liveLeaves) : [device];
+/** Keep each branch total visible in summaries. The room sheet breaks it down further. */
+export function liveHighlights(device: LiveDeviceUsage): LiveDeviceUsage[] {
+  return device.children?.length ? device.children : [device];
 }
 
 export function groupRooms({ prefs, areaOf, areas, devices, live, runningAreas }: GroupRoomsInput): RoomsView {
@@ -101,7 +102,8 @@ export function groupRooms({ prefs, areaOf, areas, devices, live, runningAreas }
   for (const device of live?.devices ?? []) {
     const room = roomFor(device.statId);
     room.watts = (room.watts ?? 0) + device.watts;
-    for (const leaf of liveLeaves(device)) if (!room.top || leaf.watts > room.top.watts) room.top = { name: leaf.name, watts: leaf.watts };
+    for (const draw of liveHighlights(device))
+      if (!room.top || draw.watts > room.top.watts) room.top = { name: draw.name, watts: draw.watts };
   }
 
   if (!devices) for (const room of rooms.values()) room.costKr = null;
