@@ -141,5 +141,9 @@ export async function readPersonHistory(connection: Connection, members: readonl
     significant_changes_only: false,
   });
 
-  return members.map(member => personHistory(raw, member, now));
+  return members.map(member => ({
+    ...personHistory(raw, member, now),
+    roomId: `sensor.${member.key}_ble_room`,
+    lastSignal: changes(toPoints(raw[member.personEntityId])).at(-1),
+  }));
 }

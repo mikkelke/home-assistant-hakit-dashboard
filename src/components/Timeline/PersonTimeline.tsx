@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
+import type { Presence } from './presence';
 import type { Connection } from 'home-assistant-js-websocket';
 import { supportsDeparture, type DepartureCheck } from './departureEstimate';
 import { Icon } from '@iconify/react';
@@ -23,6 +24,7 @@ interface Props {
     name: string;
     passages: readonly Passage[];
     diagnostics?: readonly number[];
+    current?: Presence;
     checks?: ReadonlyMap<number, DepartureCheck>;
   }[];
   initialId: string;
@@ -34,7 +36,7 @@ interface Props {
 const day = new Intl.DateTimeFormat('en-GB', { timeZone: HOME_TIME_ZONE, weekday: 'short', day: 'numeric', month: 'short' });
 const clock = new Intl.DateTimeFormat('en-GB', { timeZone: HOME_TIME_ZONE, timeStyle: 'medium' });
 const hour = 3600000;
-const labels = { home: 'Home', away: 'Away', uncertain: 'Not sure', pending: 'Checking…' };
+const labels = { home: 'Home', likely: 'Likely home', away: 'Away', uncertain: 'Not sure', pending: 'Checking…' };
 
 function state(p: Passage, snapshot: number) {
   if (p.direction === 'unknown') return 'uncertain';
@@ -187,7 +189,7 @@ function History({ person, snapshot, connection }: { person: Props['people'][num
   const events = person.passages.filter(p => p.openedAt <= snapshot).sort((a, b) => a.openedAt - b.openedAt);
   const latest = events.at(-1);
   const phoneOnly = events.filter(e => e.source === 'phone').reverse();
-  const current = latest && !latest.source ? state(latest, snapshot) : 'uncertain';
+  const current = person.current ?? (latest && !latest.source ? state(latest, snapshot) : 'uncertain');
   const today = homeDayStartMs(snapshot);
   const yesterday = homeDayStartMs(today - 1);
   const days = new Map<number, number[]>([[today, []]]);
@@ -220,14 +222,22 @@ function History({ person, snapshot, connection }: { person: Props['people'][num
   const start = events.filter(p => p.openedAt <= from).length - 1;
   const spans = [events[start], ...events.slice(start + 1)];
   const lastTrip = events.filter(p => !p.source && ['home', 'away'].includes(state(p, snapshot))).at(-1);
-  const estimate = !latest || !!latest.source || latest.direction === 'unknown';
+  const estimate =
+    person.current === 'likely' || person.current === 'uncertain' || !latest || !!latest.source || latest.direction === 'unknown';
   const reference = estimate ? lastTrip : latest;
   return (
     <div className='ph-layout'>
       <section data-state={current} aria-label={person.name}>
-        <Icon icon={current === 'home' ? 'mdi:home-outline' : current === 'away' ? 'mdi:home-export-outline' : 'mdi:help'} aria-hidden />
+        <Icon
+          icon={
+            current === 'home' || current === 'likely' ? 'mdi:home-outline' : current === 'away' ? 'mdi:home-export-outline' : 'mdi:help'
+          }
+          aria-hidden
+        />
         <h2>{labels[current]}</h2>
-        {reference ? (
+        {current === 'likely' ? (
+          <p>Arrival time unknown</p>
+        ) : reference ? (
           <p>
             {estimate
               ? reference.direction === 'entered'

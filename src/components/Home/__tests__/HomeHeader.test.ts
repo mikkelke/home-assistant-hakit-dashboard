@@ -35,6 +35,7 @@ vi.mock('@iconify/react', () => ({ Icon: () => null }));
 vi.mock('home-assistant-js-websocket', () => ({ getUser: async () => ({ is_admin: false, name: 'Kristine' }) }));
 vi.mock('../../Timeline', () => ({ LazyTimeline: () => null }));
 
+const { PresenceProvider } = await import('../../Timeline/ResidentHistory');
 const { HomeHeader } = await import('../HomeHeader');
 
 const entity = (entity_id: string, state: string, attributes: Record<string, unknown> = {}) => ({ entity_id, state, attributes });
@@ -131,9 +132,71 @@ describe('avatar looks', () => {
       )
     );
     for (const scope of ['.sky', '.sky-strip']) {
-      expect(looks(scope)).toEqual({ Mikkel: ['is-asleep'], Kristine: ['is-away'], Claudia: ['is-asleep'] });
+      expect(looks(scope)).toEqual({ Mikkel: ['is-asleep'], Kristine: ['is-uncertain'], Claudia: ['is-asleep'] });
       expect(document.querySelectorAll(`${scope} .is-asleep .sky-av-zz`).length).toBe(2);
-      expect(document.querySelector(`${scope} .is-away .sky-av-zz, ${scope} .is-away .sky-av-dot`)).toBeNull();
+      expect(document.querySelector(`${scope} .is-uncertain .sky-av-dot`)).not.toBeNull();
+    }
+  });
+
+  it('shares one read across both headers and the dialog and waits for the door before showing home', async () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.now();
+      const id = 'person.kristine';
+      const state = (offset: number, s: string) => ({ lu: now / 1000 + offset, s });
+      const personAt = (offset: number, s: string) => ({
+        ...person('kristine', 'Kristine', s),
+        last_changed: new Date(now + offset * 1000).toISOString(),
+      });
+      const entities = world(personAt(-40, 'home'));
+      const history = {
+        [id]: [state(-90, 'not_home'), state(-40, 'home')],
+        'binary_sensor.apartment_door_open': [state(-100, 'off')],
+        'sensor.door_entry': [] as unknown[],
+      };
+      const sendMessagePromise = vi.fn(async () => history);
+      store.setState({ entities, connection: { sendMessagePromise } });
+      await act(async () =>
+        root.render(
+          createElement(PresenceProvider, {
+            children: createElement(HomeHeader, { entities, hassUrl: null, onMenu: vi.fn(), onOpenNow: vi.fn() }),
+          })
+        )
+      );
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(sendMessagePromise).toHaveBeenCalledTimes(1);
+      expect(looks('.sky').Kristine).toEqual(['is-uncertain']);
+      for (let i = 0; i < 10; i++) {
+        const updated = { ...personAt(-40, 'home'), last_updated: new Date(now + i * 1000).toISOString() };
+        act(() => store.setState({ entities: world(updated) }));
+        await act(async () => vi.advanceTimersByTimeAsync(1000));
+      }
+      expect(sendMessagePromise).toHaveBeenCalledTimes(1);
+      act(() => document.querySelector<HTMLButtonElement>('.sky .sky-av-slot')!.click());
+      await act(async () => vi.advanceTimersByTimeAsync(1));
+      expect(document.querySelector('.person-history h2')?.textContent).toBe('Not sure');
+      history['binary_sensor.apartment_door_open'].push(state(-30, 'on'), state(-26, 'off'));
+      history['sensor.door_entry'].push({
+        ...state(15, 'entered'),
+        a: { entered: ['Kristine'], door_opened_at: new Date(now - 30000).toISOString(), decided_at: new Date(now + 15000).toISOString() },
+      });
+      await act(async () => vi.advanceTimersByTimeAsync(15000));
+      act(() =>
+        store.setState({
+          entities: {
+            ...entities,
+            'sensor.door_entry': entity('sensor.door_entry', 'entered', { decided_at: new Date(now + 15000).toISOString() }),
+          },
+        })
+      );
+      await act(async () => vi.advanceTimersByTimeAsync(6100));
+      for (const scope of ['.sky', '.sky-strip']) expect(looks(scope).Kristine).toEqual(['is-home']);
+      expect(document.querySelector('.person-history h2')?.textContent).toBe('Home');
+      act(() => store.setState({ entities: world(personAt(16, 'not_home')) }));
+      expect(looks('.sky').Kristine).toEqual(['is-uncertain']);
+      expect(document.querySelector('.person-history h2')?.textContent).toBe('Not sure');
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

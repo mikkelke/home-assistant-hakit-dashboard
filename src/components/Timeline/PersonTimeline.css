@@ -13,6 +13,7 @@
   [data-state='away'] {
     --tone: var(--accent-sky);
   }
+  [data-state='likely'],
   [data-state='uncertain'],
   [data-state='pending'] {
     --tone: var(--text-2);

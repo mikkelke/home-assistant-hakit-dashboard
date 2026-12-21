@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useContext, useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '@iconify/react';
 import type { PersonStatusProps } from '../../types';
@@ -6,6 +6,7 @@ import { getAccessibleHistoryWindow, getHistoryUrl, replaceHistoryState } from '
 import { LazyBoundary } from '../Lazy/LazyBoundary';
 import { HOUSEHOLD } from '../../home/household';
 import { useCloseOnRouteAdopted, useSwipeToClose } from '../../hooks';
+import { PresenceContext, type Presence } from '../Timeline/presence';
 import ResidentHistory from '../Timeline/ResidentHistory';
 import './StatusBar.css';
 
@@ -29,12 +30,13 @@ interface PersonAvatarProps extends PersonStatusProps {
 
 interface PersonLook {
   name: string;
-  isHome: boolean;
+  presence: Presence;
   isSleeping: boolean;
   imageUrl: string | null;
 }
 
-function personLook(entity: string, entities: PersonStatusProps['entities'], hassUrl: string | null): PersonLook | null {
+function usePersonLook(entity: string, entities: PersonStatusProps['entities'], hassUrl: string | null): PersonLook | null {
+  const presence = useContext(PresenceContext)?.people.find(p => p.id === entity)?.current ?? 'uncertain';
   const person = entities?.[entity];
   if (!person) return null;
   const name = typeof person.attributes?.friendly_name === 'string' ? person.attributes.friendly_name : entity.split('.')[1] || '';
@@ -43,7 +45,7 @@ function personLook(entity: string, entities: PersonStatusProps['entities'], has
   const firstName = name.toLowerCase().split(' ')[0];
   return {
     name,
-    isHome: String(person.state) === 'home',
+    presence,
     isSleeping: entities?.[`input_boolean.${firstName}_sleep_mode`]?.state === 'on',
     imageUrl: picture ? (picture.startsWith('http') ? picture : `${hassUrl ?? ''}${picture}`) : null,
   };
@@ -58,22 +60,26 @@ function AvatarFace({ look, size, isViewer }: { look: PersonLook; size: AvatarSi
           <Icon icon='mdi:moon-waning-crescent' />
         </i>
       ) : (
-        look.isHome && <i className='sky-av-dot' />
+        look.presence !== 'away' && <i className='sky-av-dot' />
       )}
     </span>
   );
 }
 
+function presenceLabel(look: PersonLook) {
+  return stateWord(look) === 'likely' ? 'likely home' : stateWord(look);
+}
+
 function stateWord(look: PersonLook): string {
-  return look.isSleeping ? 'asleep' : look.isHome ? 'home' : 'away';
+  return look.isSleeping ? 'asleep' : look.presence;
 }
 
 /** A person's avatar for display only. */
 export function PersonAvatar({ entity, entities, hassUrl, size = 'strip', isViewer = false }: PersonAvatarProps) {
-  const look = personLook(entity, entities, hassUrl);
+  const look = usePersonLook(entity, entities, hassUrl);
   if (!look) return null;
   return (
-    <span className='sky-av-slot' role='img' aria-label={`${look.name}, ${stateWord(look)}`}>
+    <span className='sky-av-slot' role='img' aria-label={`${look.name}, ${presenceLabel(look)}`}>
       <AvatarFace look={look} size={size} isViewer={isViewer} />
     </span>
   );
@@ -81,7 +87,7 @@ export function PersonAvatar({ entity, entities, hassUrl, size = 'strip', isView
 
 /** A person's avatar; a tap opens their presence timeline. */
 export function PersonStatus({ entity, entities, hassUrl, size = 'sky' }: PersonAvatarProps) {
-  const look = personLook(entity, entities, hassUrl);
+  const look = usePersonLook(entity, entities, hassUrl);
   const visible = HOUSEHOLD.map(m => m.personEntityId)
     .filter(id => entities?.[id])
     .join(',');
@@ -198,7 +204,7 @@ export function PersonStatus({ entity, entities, hassUrl, size = 'sky' }: Person
 
   return (
     <>
-      <button type='button' className='sky-av-slot' onClick={() => setShowInfo(true)} aria-label={`${look.name}, ${stateWord(look)}`}>
+      <button type='button' className='sky-av-slot' onClick={() => setShowInfo(true)} aria-label={`${look.name}, ${presenceLabel(look)}`}>
         <AvatarFace look={look} size={size} isViewer={false} />
       </button>
 

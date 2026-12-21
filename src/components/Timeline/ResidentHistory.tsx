@@ -1,48 +1,126 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useHass } from '@hakit/core';
 import { HOUSEHOLD } from '../../home/household';
+import { useNowMs } from '../../hooks/useNowMs';
+import { useTrackedEntities } from '../../hooks/useTrackedEntities';
+import { APARTMENT_DOOR_OPEN_ENTITY } from '../../config/entities';
 import { PersonTimeline } from './PersonTimeline';
 import { readPersonHistory } from './personHistory';
+import { PresenceContext, currentPresence } from './presence';
 
 type Snapshot = { people: Awaited<ReturnType<typeof readPersonHistory>>; at: number };
 
-export default function ResidentHistory({ initialId, visible }: { initialId: string; visible: string }) {
+export function PresenceProvider({ children }: { children: ReactNode }) {
   const connection = useHass(s => s.connection);
-  const [data, setData] = useState<Snapshot>();
-  const [failed, setFailed] = useState(false);
+  const entities = useTrackedEntities();
+  const now = useNowMs();
+  const visible = HOUSEHOLD.filter(m => entities[m.personEntityId])
+    .map(m => m.personEntityId)
+    .join(',');
   const members = useMemo(() => HOUSEHOLD.filter(m => visible.split(',').includes(m.personEntityId)), [visible]);
+  const revision = [...members.map(m => m.personEntityId), APARTMENT_DOOR_OPEN_ENTITY]
+    .map(id => [entities[id]?.state, entities[id]?.last_changed].join(':'))
+    .concat(String(entities['sensor.door_entry']?.attributes.decided_at))
+    .join('|');
+  const [data, setData] = useState<Snapshot & { visible: string; connection: typeof connection }>();
+  const [failed, setFailed] = useState(false);
+  const [viewing, setViewing] = useState(false);
+  const request = useRef<(delay: number) => void>(() => {});
+  const viewingRef = useRef(false);
+  const snapshot = data?.connection === connection && data?.visible === visible ? data : undefined;
   useEffect(() => {
-    if (!connection) return;
+    if (!connection || !members.length) return;
     let active = true;
     let timer: number;
+    let due = Infinity;
+    let pending = false;
+    let queued = false;
+    function schedule(delay: number) {
+      if (!active || document.hidden || Date.now() + delay >= due) return;
+      window.clearTimeout(timer);
+      due = Date.now() + delay;
+      timer = window.setTimeout(update, delay);
+    }
     async function update() {
-      if (!connection || !active) return;
+      due = Infinity;
+      if (!connection || !active || document.hidden) return;
+      if (pending) {
+        queued = true;
+        return;
+      }
+      pending = true;
       const at = Date.now();
+      let delay = 15 * 60000;
       try {
         const people = await readPersonHistory(connection, members, at);
         if (active) {
-          setData({ people, at });
+          setData({ people, at, visible, connection });
           setFailed(false);
         }
       } catch {
         if (active) setFailed(true);
+        delay = 60000;
+      } finally {
+        pending = false;
+        schedule(queued ? 0 : viewingRef.current ? 60000 : delay);
+        queued = false;
       }
-      if (active) timer = window.setTimeout(update, 60000);
     }
-    void update();
+    function refresh() {
+      if (!document.hidden) schedule(0);
+    }
+    request.current = schedule;
+    refresh();
+    document.addEventListener('visibilitychange', refresh);
     return () => {
       active = false;
       window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refresh);
     };
-  }, [connection, members]);
+  }, [connection, members, visible]);
+  useEffect(() => {
+    // Recorder can commit a few seconds after the live entity changed.
+    request.current(6000);
+  }, [revision]);
+  useEffect(() => {
+    viewingRef.current = viewing;
+    if (viewing) request.current(0);
+  }, [viewing]);
   const offline = !connection || failed;
+  const people = (snapshot?.people ?? []).map(person => ({
+    ...person,
+    current: offline
+      ? ('uncertain' as const)
+      : currentPresence(
+          person,
+          entities[person.id],
+          Math.max(now, snapshot?.at ?? 0),
+          entities[person.roomId],
+          entities[APARTMENT_DOOR_OPEN_ENTITY]
+        ),
+  }));
+  return (
+    <PresenceContext.Provider value={{ people, at: snapshot?.at, connection: connection ?? undefined, offline, setViewing }}>
+      {children}
+    </PresenceContext.Provider>
+  );
+}
+
+export default function ResidentHistory({ initialId, visible }: { initialId: string; visible: string }) {
+  const context = useContext(PresenceContext);
+  const setViewing = context?.setViewing;
+  useEffect(() => {
+    setViewing?.(true);
+    return () => setViewing?.(false);
+  }, [setViewing]);
+  const members = HOUSEHOLD.filter(m => visible.split(',').includes(m.personEntityId));
   return (
     <PersonTimeline
       initialId={initialId}
-      connection={connection ?? undefined}
-      people={data?.people ?? members.map(m => ({ id: m.personEntityId, name: m.name, passages: [] }))}
-      snapshot={data?.at}
-      offline={offline}
+      connection={context?.connection}
+      people={context?.at != null ? context.people : members.map(m => ({ id: m.personEntityId, name: m.name, passages: [] }))}
+      snapshot={context?.at}
+      offline={context?.offline ?? true}
     />
   );
 }
