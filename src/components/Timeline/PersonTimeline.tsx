@@ -23,7 +23,6 @@ interface Props {
     id: string;
     name: string;
     passages: readonly Passage[];
-    diagnostics?: readonly number[];
     current?: Presence;
     checks?: ReadonlyMap<number, DepartureCheck>;
   }[];
@@ -34,7 +33,6 @@ interface Props {
 }
 
 const day = new Intl.DateTimeFormat('en-GB', { timeZone: HOME_TIME_ZONE, weekday: 'short', day: 'numeric', month: 'short' });
-const clock = new Intl.DateTimeFormat('en-GB', { timeZone: HOME_TIME_ZONE, timeStyle: 'medium' });
 const hour = 3600000;
 const labels = { home: 'Home', likely: 'Likely home', away: 'Away', uncertain: 'Not sure', pending: 'Checking…' };
 
@@ -57,17 +55,6 @@ function PassageRow({ event, prior, snapshot }: { event: Passage; prior?: Passag
   const previous = prior && state(prior, snapshot);
   const known = current === 'home' || current === 'away';
   const arrival = event.direction === 'entered';
-  if (event.source === 'phone')
-    return (
-      <div className='ph-phone'>
-        <Icon icon='mdi:wifi' />
-        <span>
-          Wi-Fi {arrival ? 'connected' : 'disconnected'}
-          <small>Door time unknown</small>
-        </span>
-        {formatHomeClock(event.openedAt)}
-      </div>
-    );
   const title = known ? (arrival ? 'Came home' : 'Went out') : arrival ? 'Possible arrival' : 'Possible departure';
   const subtitle =
     known && prior && !prior.source && previous === (arrival ? 'away' : 'home')
@@ -75,41 +62,15 @@ function PassageRow({ event, prior, snapshot }: { event: Passage; prior?: Passag
       : known
         ? null
         : labels[current];
-  const evidence: [string, number | undefined | null][] = [
-    ['Door opened', event.openedAt],
-    ['Door closed', event.closedAt],
-    [arrival ? 'Wi-Fi connected' : 'Wi-Fi disconnected', event.wifiAt],
-    ['Confirmed', known ? event.confirmedAt : null],
-  ];
   return (
-    <details>
-      <summary data-state={current}>
-        <Icon icon={known ? (arrival ? 'mdi:login' : 'mdi:logout') : 'mdi:help'} aria-hidden />
-        <span className='ph-action'>
-          {title}
-          {subtitle && <small>{subtitle}</small>}
-        </span>
-        {formatHomeClock(event.openedAt)}
-        <Icon icon='mdi:chevron-down' aria-hidden />
-      </summary>
-      <dl>
-        {evidence
-          .sort(([, a], [, b]) => (a ?? Infinity) - (b ?? Infinity))
-          .map(
-            ([label, at]) =>
-              at != null &&
-              at <= snapshot && (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>
-                    {homeDayStartMs(at) !== homeDayStartMs(event.openedAt) && day.format(at) + ' '}
-                    {clock.format(at)}
-                  </dd>
-                </div>
-              )
-          )}
-      </dl>
-    </details>
+    <div className='ph-trip' data-state={current}>
+      <Icon icon={known ? (arrival ? 'mdi:login' : 'mdi:logout') : 'mdi:help'} aria-hidden />
+      <span className='ph-action'>
+        {title}
+        {subtitle && <small>{subtitle}</small>}
+      </span>
+      <time>{formatHomeClock(event.openedAt)}</time>
+    </div>
   );
 }
 
@@ -188,7 +149,6 @@ function DepartureNote({ check, connection, arrival }: { check: DepartureCheck; 
 function History({ person, snapshot, connection }: { person: Props['people'][number]; snapshot: number; connection?: Connection }) {
   const events = person.passages.filter(p => p.openedAt <= snapshot).sort((a, b) => a.openedAt - b.openedAt);
   const latest = events.at(-1);
-  const phoneOnly = events.filter(e => e.source === 'phone').reverse();
   const current = person.current ?? (latest && !latest.source ? state(latest, snapshot) : 'uncertain');
   const today = homeDayStartMs(snapshot);
   const yesterday = homeDayStartMs(today - 1);
@@ -305,31 +265,6 @@ function History({ person, snapshot, connection }: { person: Props['people'][num
             </div>
           </article>
         ))}
-        {!!phoneOnly.length && (
-          <details className='ph-diagnostics'>
-            <summary>Phone activity ({phoneOnly.length})</summary>
-            {phoneOnly.map(event => (
-              <div key={event.openedAt}>
-                <small>{day.format(event.openedAt)}</small>
-                <PassageRow event={event} snapshot={snapshot} />
-              </div>
-            ))}
-          </details>
-        )}
-        {!!person.diagnostics?.length && (
-          <details className='ph-diagnostics'>
-            <summary>Door activity ({person.diagnostics.length})</summary>
-            <p>We couldn’t tell who came or went.</p>
-            {person.diagnostics
-              .slice()
-              .reverse()
-              .map(t => (
-                <p key={t}>
-                  {day.format(t)} · {clock.format(t)}
-                </p>
-              ))}
-          </details>
-        )}
       </div>
     </div>
   );

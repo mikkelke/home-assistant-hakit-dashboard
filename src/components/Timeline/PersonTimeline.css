@@ -19,8 +19,7 @@
     --tone: var(--text-2);
   }
   header,
-  .ph-scale,
-  dl div {
+  .ph-scale {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -33,8 +32,7 @@
   }
   small,
   .ph-scale,
-  p,
-  dt {
+  p {
     color: var(--text-2);
     font-weight: 400;
     font-size: var(--fs-label);
@@ -62,8 +60,7 @@
     background: var(--chip-rim);
     color: var(--text-1);
   }
-  button:active,
-  summary:active {
+  button:active {
     opacity: 0.72;
   }
   section,
@@ -79,7 +76,7 @@
     background: linear-gradient(120deg, color-mix(in srgb, var(--tone) 13%, var(--panel)), var(--panel));
   }
   section > svg,
-  summary > svg:first-child {
+  .ph-trip > svg:first-child {
     color: var(--tone);
     border-radius: 50%;
     background: color-mix(in srgb, var(--tone) 12%, transparent);
@@ -147,48 +144,22 @@
   article p {
     padding: 16px 0;
   }
-  details + details {
+  .ph-trip + .ph-trip {
     border-top: 1px solid var(--line);
   }
-  summary {
+  .ph-trip {
     display: flex;
-    cursor: pointer;
     align-items: center;
     gap: 10px;
     padding: 16px 0;
     font-weight: 550;
-    list-style: none;
   }
-  summary::-webkit-details-marker {
-    display: none;
-  }
-  summary .ph-action {
+  .ph-action {
     flex: 1;
   }
-  summary small {
+  .ph-action small {
     display: block;
     margin-top: 3px;
-  }
-  summary > svg:last-child {
-    font-size: var(--fs-heading);
-    color: var(--text-2);
-  }
-  [open] summary > svg:last-child {
-    transform: rotate(180deg);
-  }
-  dl {
-    padding: 10px 14px;
-    border-radius: var(--radius-tile);
-    background: var(--surface-card);
-    margin-bottom: 14px;
-    font-size: var(--fs-label);
-  }
-  dl div {
-    gap: 8px;
-    padding: 5px 0;
-  }
-  dd {
-    text-align: right;
   }
 }
 @container (min-width:740px) {
@@ -203,27 +174,6 @@
     top: 0;
   }
 }
-.person-history .ph-phone {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  padding: 16px 0;
-  color: var(--text-2);
-}
-.person-history .ph-phone span {
-  flex: 1;
-}
-.person-history .ph-phone small {
-  display: block;
-}
-.person-history .ph-diagnostics {
-  margin-top: 16px;
-  color: var(--text-2);
-  font-size: var(--fs-label);
-}
-.person-history .ph-diagnostics p {
-  margin-bottom: 8px;
-}
 .person-history .ph-bar .ph-estimate:not([data-state='uncertain']) {
   background:
     radial-gradient(var(--tone) 1px, transparent 1.5px) 0 0/5px 5px,
@@ -232,13 +182,6 @@
 .person-history .ph-note {
   display: block;
   margin-top: 8px;
-}
-.person-history .ph-diagnostics summary::after {
-  content: '+';
-  margin-left: auto;
-}
-.person-history .ph-diagnostics[open] summary::after {
-  content: '−';
 }
 .person-history .ph-loading {
   i {
