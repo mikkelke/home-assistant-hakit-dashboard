@@ -371,12 +371,13 @@ button.ev-drow:not(:disabled) {
 }
 
 .ev-rsub .ev-chip-fit {
-  display: block;
   flex-shrink: 1;
   min-width: 0;
+}
+
+.ev-chip-fit > span {
   overflow: hidden;
   text-overflow: ellipsis;
-  line-height: 20px;
 }
 
 .ev-hidden {
