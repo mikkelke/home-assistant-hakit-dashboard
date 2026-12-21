@@ -44,6 +44,7 @@ it('uses the crossing time and elapsed time across the spring clock change, with
   show([arrival, { openedAt: now - 5 * hour, confirmedAt: now - 5 * hour + 300000, direction: 'left', status: 'confirmed' }]);
   expect(text('section p')).toBe('Since 03:30');
   expect(text('summary')).toContain('Away for 4 hr 0 min');
+  expect(text('.ph-gap')).toBeUndefined();
   expect(text('dl')).toBe('Wi-Fi connected03:29:55Door opened03:30:00Door closed03:30:05Confirmed03:30:45');
   expect(text('article + article h3')).toContain('Yesterday');
   expect(bars()).toEqual(['Not sure, 19 hr 0 min', 'Away, 4 hr 0 min', 'Home, 1 hr 0 min']);
@@ -127,4 +128,25 @@ it('keeps the person selected while loading and never previews a made-up status'
   render(now, true);
   expect(text('h2')).toBe('Home');
   expect(text('[role=status]')).toContain('last update');
+});
+
+it.each(['entered', 'left'] as const)('explains consecutive %s events even across days and hidden phone changes', direction => {
+  const earlier = { ...arrival, direction, openedAt: now - 6 * hour, confirmedAt: now - 6 * hour + 5000 };
+  show([
+    earlier,
+    {
+      ...arrival,
+      source: 'phone',
+      direction: direction === 'entered' ? 'left' : 'entered',
+      openedAt: now - 2 * hour,
+      status: 'uncertain',
+      confirmedAt: null,
+    },
+    { ...arrival, direction },
+  ]);
+  expect(text('.ph-gap')).toBe(direction === 'entered' ? 'No departure recorded' : 'No arrival recorded');
+  expect(container.querySelectorAll('article summary')).toHaveLength(2);
+  expect(container.querySelectorAll('.ph-gap')).toHaveLength(1);
+  expect(container.querySelector('article details')?.nextElementSibling?.className).toBe('ph-gap');
+  expect(text('summary')).not.toContain(' for ');
 });

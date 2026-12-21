@@ -261,3 +261,18 @@
     height: 34px;
   }
 }
+.person-history .ph-gap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-2);
+  font-size: var(--fs-label);
+  text-align: center;
+  padding: 4px 0;
+}
+.person-history .ph-gap::before,
+.person-history .ph-gap::after {
+  content: '';
+  flex: 1;
+  border-top: 1px dashed var(--line);
+}
