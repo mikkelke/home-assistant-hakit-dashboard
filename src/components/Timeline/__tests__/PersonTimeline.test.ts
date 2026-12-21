@@ -1,0 +1,89 @@
+// @vitest-environment happy-dom
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, expect, it, vi } from 'vitest';
+import { PersonTimeline, type Passage } from '../PersonTimeline';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+vi.mock('@iconify/react', () => ({ Icon: () => null }));
+
+const now = Date.parse('2026-03-29T04:30:00+02:00');
+const hour = 3600000;
+const arrival: Passage = {
+  status: 'confirmed',
+  direction: 'entered',
+  openedAt: now - hour,
+  confirmedAt: now - hour + 45000,
+  closedAt: now - hour + 5000,
+  wifiAt: now - hour - 5000,
+};
+const container = document.createElement('div');
+let root: Root;
+const show = (passages: Passage[]) => {
+  root = createRoot(container);
+  act(() =>
+    root.render(
+      createElement(PersonTimeline, {
+        people: [
+          { id: 'a', name: 'A', passages },
+          { id: 'b', name: 'B', passages: [] },
+        ],
+        initialId: 'a',
+        snapshot: now,
+      })
+    )
+  );
+};
+afterEach(() => {
+  act(() => root.unmount());
+});
+const text = (selector: string) => container.querySelector(selector)?.textContent;
+const bars = () => Array.from(container.querySelectorAll('[role=listitem]'), e => e.getAttribute('aria-label'));
+
+it('uses the crossing time and elapsed time across the spring clock change, with signals in order', () => {
+  show([arrival, { openedAt: now - 5 * hour, confirmedAt: now - 5 * hour + 300000, direction: 'left', status: 'confirmed' }]);
+  expect(text('section p')).toBe('Since 03:30');
+  expect(text('summary')).toContain('Away for 4 hr 0 min');
+  expect(text('dl')).toBe('Wi-Fi connected03:29:55Door opened03:30:00Door closed03:30:05Confirmed03:30:45');
+  expect(text('article + article h3')).toContain('Yesterday');
+  expect(bars()).toEqual(['Uncertain, 19 hr 0 min', 'Away, 4 hr 0 min', 'Home, 1 hr 0 min']);
+});
+
+it('carries forward the last known state at the left edge and clears the view when switching people', () => {
+  show([{ ...arrival, openedAt: now - 32 * hour, confirmedAt: now - 31 * hour }]);
+  expect(bars()).toEqual(['Home, 24 hr 0 min']);
+  act(() => container.querySelectorAll('button')[1].click());
+  expect(text('h2')).toBe('Uncertain');
+  expect(text('summary')).toBeUndefined();
+  expect(bars()).toEqual(['Uncertain, 24 hr 0 min']);
+});
+
+it.each(['pending', 'uncertain', 'confirmed'] as const)('does not present a %s event as certain before confirmation', status => {
+  show([
+    { ...arrival, status, confirmedAt: now + 1, wifiAt: now + 1000 },
+    { ...arrival, openedAt: now + hour },
+  ]);
+  expect(text('h2')).toBe(status === 'pending' ? 'Pending' : 'Uncertain');
+  expect(text('summary')).toContain('Possible arrival');
+  expect(text('dl')).not.toMatch(/Wi-Fi|Confirmed/);
+  expect(container.querySelectorAll('summary')).toHaveLength(1);
+});
+
+it('shows a signal gap without inventing a trip or extending the last known state', () => {
+  show([arrival, { openedAt: now - 60000, direction: 'unknown', status: 'uncertain', confirmedAt: null }]);
+  expect(text('h2')).toBe('Uncertain');
+  expect(text('section p')).toContain('Signal gap since');
+  expect(container.querySelectorAll('summary')).toHaveLength(1);
+  expect(text('summary')).toContain('Came home');
+  expect(bars()).toEqual(['Uncertain, 23 hr 0 min', 'Home, 59 min', 'Uncertain, 1 min']);
+});
+
+it('does not claim a duration across an unresolved opening', () => {
+  show([
+    { ...arrival, openedAt: now - 3 * hour, direction: 'left', confirmedAt: now - 3 * hour + 1000 },
+    { openedAt: now - 2 * hour, direction: 'unknown', status: 'uncertain', confirmedAt: null },
+    arrival,
+  ]);
+  expect(text('summary')).not.toContain('Away for');
+  expect(text('h2')).toBe('Home');
+});

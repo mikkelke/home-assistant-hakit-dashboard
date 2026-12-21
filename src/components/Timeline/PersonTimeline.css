@@ -1,0 +1,204 @@
+.person-history {
+  container-type: inline-size;
+  overflow: auto;
+  max-height: 100%;
+  color: var(--text-1);
+  font-size: var(--fs-body);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  --panel: var(--device-card, #1c1c1e);
+  [data-state='home'] {
+    --tone: var(--band-cheap);
+  }
+  [data-state='away'] {
+    --tone: var(--accent-sky);
+  }
+  [data-state='uncertain'],
+  [data-state='pending'] {
+    --tone: var(--accent-gold);
+  }
+  header,
+  .ph-scale,
+  dl div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  header,
+  h3 {
+    font-weight: 600;
+    font-size: var(--fs-title);
+    margin: 0 6px 10px;
+  }
+  small,
+  .ph-scale,
+  p,
+  dt {
+    color: var(--text-2);
+    font-weight: 400;
+    font-size: var(--fs-label);
+  }
+  [role='group'] {
+    display: flex;
+    max-width: 390px;
+    padding: 4px;
+    background: var(--panel);
+    border-radius: var(--radius-tile);
+    margin: 0 0 16px;
+  }
+  button {
+    flex: 1;
+    border: 0;
+    background: none;
+    color: var(--text-2);
+    border-radius: var(--radius-chip);
+    cursor: pointer;
+    font: inherit;
+    font-weight: 600;
+    min-height: 44px;
+  }
+  [aria-pressed='true'] {
+    background: var(--chip-rim);
+    color: var(--text-1);
+  }
+  button:active,
+  summary:active {
+    opacity: 0.72;
+  }
+  section,
+  article > div {
+    border-radius: var(--radius-card);
+    background: var(--panel);
+    padding: 4px 16px;
+  }
+  section {
+    padding: 20px;
+    margin-bottom: 20px;
+    background: linear-gradient(120deg, color-mix(in srgb, var(--tone) 13%, var(--panel)), var(--panel));
+  }
+  section > svg,
+  summary > svg:first-child {
+    color: var(--tone);
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--tone) 12%, transparent);
+    width: 38px;
+    height: 38px;
+    padding: 8px;
+  }
+  section > svg {
+    float: right;
+    width: 54px;
+    height: 54px;
+    padding: 12px;
+  }
+  h2 {
+    font-size: 2rem;
+    line-height: 1.2;
+    letter-spacing: -0.03em;
+  }
+  section p {
+    margin-top: 4px;
+    color: var(--text-1);
+  }
+  .ph-bar {
+    display: flex;
+    clear: both;
+    border-radius: 4px;
+    overflow: hidden;
+    height: 13px;
+    margin: 22px 0 6px;
+  }
+  .ph-bar span {
+    background: var(--tone);
+  }
+  .ph-bar span:last-child {
+    min-width: 3px;
+  }
+  .ph-bar :is([data-state='uncertain'], [data-state='pending']) {
+    background: repeating-linear-gradient(120deg, #665336 0 4px, var(--tone) 4px 6px);
+  }
+  .ph-scale {
+    font-size: var(--fs-caption);
+  }
+  .ph-key {
+    display: flex;
+    gap: 12px;
+    margin-top: 16px;
+    text-transform: capitalize;
+    font-size: var(--fs-label);
+    flex-wrap: wrap;
+  }
+  .ph-key span::before {
+    content: '';
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--tone);
+    margin-right: 5px;
+  }
+  article + article {
+    margin-top: 16px;
+  }
+  h3 small {
+    margin-left: 4px;
+  }
+  article p {
+    padding: 16px 0;
+  }
+  details + details {
+    border-top: 1px solid var(--line);
+  }
+  summary {
+    display: flex;
+    cursor: pointer;
+    align-items: center;
+    gap: 10px;
+    padding: 16px 0;
+    font-weight: 550;
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary span {
+    flex: 1;
+  }
+  summary small {
+    display: block;
+    margin-top: 3px;
+  }
+  summary > svg:last-child {
+    font-size: var(--fs-heading);
+    color: var(--text-2);
+  }
+  [open] summary > svg:last-child {
+    transform: rotate(180deg);
+  }
+  dl {
+    padding: 10px 14px;
+    border-radius: var(--radius-tile);
+    background: var(--surface-card);
+    margin-bottom: 14px;
+    font-size: var(--fs-label);
+  }
+  dl div {
+    gap: 8px;
+    padding: 5px 0;
+  }
+  dd {
+    text-align: right;
+  }
+}
+@container (min-width:740px) {
+  .person-history .ph-layout {
+    display: grid;
+    grid-template-columns: 39% 1fr;
+    gap: 24px;
+    align-items: start;
+  }
+  .person-history section {
+    position: sticky;
+    top: 0;
+  }
+}
