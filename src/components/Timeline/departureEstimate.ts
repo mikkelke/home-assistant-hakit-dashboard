@@ -33,13 +33,7 @@ export function unnamedOpening(labels: AttributePoint[], opened: number) {
   if (decisions.length !== 1) return false;
   const { entered, left, decided_at } = decisions[0].attributes;
   const decided = Date.parse(String(decided_at));
-  if (
-    !(decided >= opened && decided <= opened + 90000) ||
-    !Array.isArray(entered) ||
-    entered.length ||
-    !Array.isArray(left) ||
-    left.length
-  )
+  if (!(decided >= opened && decided <= opened + 90000) || !Array.isArray(entered) || entered.length || !Array.isArray(left) || left.length)
     return false;
   return true;
 }
