@@ -335,7 +335,7 @@ export function assembleLivePower(devicePrefs: DevicePref[], powerByStatId: Reco
       id = parents.get(id);
     }
     const parent = id ? usageByStatId.get(id) : undefined;
-    if (parent) {
+    if (parent && parent !== usage) {
       (parent.children ??= []).push(usage);
     } else {
       topLevel.push(usage); // no parent declared, or its parent didn't qualify — never dropped silently

@@ -79,7 +79,7 @@ describe('groupRooms', () => {
     const room = groupRooms({ prefs: chain, areaOf, areas, devices: energy, live: power }).rooms[0];
     expect(room.watts).toBe(80);
     expect(room.kWh).toBe(8);
-    expect(room.top).toEqual({ name: 'Access point', watts: 6 });
+    expect(room.top).toEqual({ name: 'Core', watts: 44 });
     expect(power.untrackedWatts).toBe(20);
   });
 
