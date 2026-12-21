@@ -126,3 +126,34 @@ describe('personal timeline', () => {
     }
   });
 });
+
+describe('retrospective departure', () => {
+  const unknown = { ...point(645, 'unknown'), a: { ...label(600).a, left: [], entered: [] } };
+  const gap = {
+    [door]: [
+      point(-100, 'off'),
+      point(0, 'on'),
+      point(3, 'off'),
+      point(600, 'on'),
+      point(900, 'off'),
+      point(1600, 'on'),
+      point(1620, 'off'),
+    ],
+    'sensor.door_entry': [label(0, 'entered'), unknown, label(1600, 'entered')],
+    [who.personEntityId]: [point(-100, 'not_home'), point(20, 'home'), point(1150, 'not_home'), point(1630, 'home')],
+  };
+  it('only proposes a check for an unnamed opening between confirmed arrivals', () => {
+    const result = personHistory(gap, who, now);
+    expect(result.checks.get(at(1600))).toMatchObject({ closed: at(900), disconnected: at(1150) });
+    expect(result.passages.filter(p => !p.source).map(p => p.direction)).toEqual(['entered', 'entered']);
+  });
+  it.each([
+    { [door]: [...gap[door].slice(0, 5), point(1000, 'on'), point(1001, 'off'), ...gap[door].slice(5)] },
+    { [who.personEntityId]: [...gap[who.personEntityId].slice(0, 3), point(1200, 'home'), point(1300, 'not_home'), point(1630, 'home')] },
+    { 'sensor.door_entry': [label(0, 'entered'), label(600), label(1600, 'entered')] },
+    { 'sensor.door_entry': [label(0, 'entered'), unknown, point(800, 'none'), label(1600, 'entered')] },
+    { 'sensor.door_entry': [label(0, 'entered'), unknown] },
+  ])('skips conflicting or incomplete evidence %#', override => {
+    expect(personHistory({ ...gap, ...override }, who, now).checks.size).toBe(0);
+  });
+});
