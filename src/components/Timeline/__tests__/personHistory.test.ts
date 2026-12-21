@@ -87,6 +87,19 @@ describe('personal timeline', () => {
     if (continuous) expect(passages.at(-1)).toMatchObject({ status: 'confirmed', direction: 'left', openedAt: at(0) });
     else expect(passages.at(-1)?.source).toBe('baseline');
   });
+  it('still marks a later unmatched opening after recovery', () => {
+    const { passages } = personHistory(
+      {
+        ...data,
+        [door]: [...data[door], point(900, 'on'), point(904, 'off')],
+        'sensor.door_entry': [label(0), label(900, 'entered')],
+        [who.personEntityId]: [...data[who.personEntityId], point(600, 'unknown'), point(601, 'not_home')],
+      },
+      who,
+      now
+    );
+    expect(passages.at(-1)).toMatchObject({ status: 'uncertain', openedAt: at(900) });
+  });
   it('preserves an actual return after a brief interruption', () => {
     const { passages } = personHistory(
       {

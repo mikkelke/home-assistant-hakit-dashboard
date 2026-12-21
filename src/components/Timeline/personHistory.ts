@@ -93,15 +93,6 @@ export function personHistory(raw: History, member: HouseholdMember, now: number
   const seed = all.filter(p => p.openedAt < now - week).at(-1);
   const passages = all.filter(p => p.openedAt >= now - week);
   if (seed) passages.unshift({ ...seed, source: 'baseline' });
-  for (const t of diagnostics) {
-    const prev = passages
-      .filter(p => p.openedAt < t)
-      .sort((a, b) => a.openedAt - b.openedAt)
-      .at(-1);
-    if (prev && !prev.source && prev.status === 'confirmed')
-      passages.push({ openedAt: t, direction: prev.direction, status: 'uncertain', source: 'baseline', confirmedAt: null });
-  }
-  passages.sort((a, b) => a.openedAt - b.openedAt);
   // Bridge only after matching so a recovery can never confirm a crossing.
   const timeline: Passage[] = [];
   for (let i = 0; i < passages.length; i++) {
@@ -124,6 +115,15 @@ export function personHistory(raw: History, member: HouseholdMember, now: number
     }
     timeline.push(gap);
   }
+  for (const t of diagnostics) {
+    const prev = timeline
+      .filter(p => p.openedAt < t)
+      .sort((a, b) => a.openedAt - b.openedAt)
+      .at(-1);
+    if (prev && !prev.source && prev.status === 'confirmed')
+      timeline.push({ openedAt: t, direction: prev.direction, status: 'uncertain', source: 'baseline', confirmedAt: null });
+  }
+  timeline.sort((a, b) => a.openedAt - b.openedAt);
   return { id: member.personEntityId, name: member.name, passages: timeline, diagnostics };
 }
 
