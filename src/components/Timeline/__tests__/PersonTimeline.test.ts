@@ -19,15 +19,13 @@ const arrival: Passage = {
 };
 const container = document.createElement('div');
 let root: Root;
-const show = (passages: Passage[]) => {
+const show = (passages: Passage[], diagnostics: number[] = []) => {
+  const person = { id: 'a', name: 'A', passages, diagnostics };
   root = createRoot(container);
   act(() =>
     root.render(
       createElement(PersonTimeline, {
-        people: [
-          { id: 'a', name: 'A', passages },
-          { id: 'b', name: 'B', passages: [] },
-        ],
+        people: [person, { id: 'b', name: 'B', passages: [] }],
         initialId: 'a',
         snapshot: now,
       })
@@ -40,12 +38,13 @@ afterEach(() => {
 const text = (selector: string) => container.querySelector(selector)?.textContent;
 const bars = () => Array.from(container.querySelectorAll('[role=listitem]'), e => e.getAttribute('aria-label'));
 
-it('uses the crossing time and elapsed time across the spring clock change, with signals in order', () => {
+it('uses the crossing time and elapsed time across the spring clock change without exposing raw readings', () => {
   show([arrival, { openedAt: now - 5 * hour, confirmedAt: now - 5 * hour + 300000, direction: 'left', status: 'confirmed' }]);
   expect(text('section p')).toBe('Since 03:30');
-  expect(text('summary')).toContain('Away for 4 hr 0 min');
+  expect(text('.ph-trip')).toContain('Away for 4 hr 0 min');
   expect(text('.ph-gap')).toBeUndefined();
-  expect(text('dl')).toBe('Wi-Fi connected03:29:55Door opened03:30:00Door closed03:30:05Confirmed03:30:45');
+  expect(text('.ph-trip time')).toBe('03:30');
+  expect(container.textContent).not.toMatch(/Wi-Fi|Door opened|Door closed|Confirmed/);
   expect(text('article + article h3')).toContain('Yesterday');
   expect(bars()).toEqual(['Not sure, 19 hr 0 min', 'Away, 4 hr 0 min', 'Home, 1 hr 0 min']);
 });
@@ -55,7 +54,7 @@ it('carries forward the last known state at the left edge and clears the view wh
   expect(bars()).toEqual(['Home, 24 hr 0 min']);
   act(() => container.querySelectorAll('button')[1].click());
   expect(text('h2')).toBe('Not sure');
-  expect(text('summary')).toBeUndefined();
+  expect(text('.ph-trip')).toBeUndefined();
   expect(bars()).toEqual(['Not sure, 24 hr 0 min']);
 });
 
@@ -65,17 +64,17 @@ it.each(['pending', 'uncertain', 'confirmed'] as const)('does not present a %s e
     { ...arrival, openedAt: now + hour },
   ]);
   expect(text('h2')).toBe(status === 'pending' ? 'Checking…' : 'Not sure');
-  expect(text('summary')).toContain('Possible arrival');
-  expect(text('dl')).not.toMatch(/Wi-Fi|Confirmed/);
-  expect(container.querySelectorAll('summary')).toHaveLength(1);
+  expect(text('.ph-trip')).toContain('Possible arrival');
+  expect(container.textContent).not.toMatch(/Wi-Fi|Confirmed/);
+  expect(container.querySelectorAll('.ph-trip')).toHaveLength(1);
 });
 
 it('shows a signal gap without inventing a trip or extending the last known state', () => {
   show([arrival, { openedAt: now - 60000, direction: 'unknown', status: 'uncertain', confirmedAt: null }]);
   expect(text('h2')).toBe('Not sure');
   expect(text('section p')).toContain('Last came home 03:30');
-  expect(container.querySelectorAll('summary')).toHaveLength(1);
-  expect(text('summary')).toContain('Came home');
+  expect(container.querySelectorAll('.ph-trip')).toHaveLength(1);
+  expect(text('.ph-trip')).toContain('Came home');
   expect(bars()).toEqual(['Not sure, 23 hr 0 min', 'Home, 59 min', 'Not sure, 1 min']);
 });
 
@@ -85,17 +84,17 @@ it('does not claim a duration across an unresolved opening', () => {
     { openedAt: now - 2 * hour, direction: 'unknown', status: 'uncertain', confirmedAt: null },
     arrival,
   ]);
-  expect(text('summary')).not.toContain('Away for');
+  expect(text('.ph-trip')).not.toContain('Away for');
   expect(text('h2')).toBe('Home');
 });
 
-it('separates unmatched phone changes from the trip list', () => {
-  show([{ ...arrival, source: 'phone', status: 'uncertain', confirmedAt: null }]);
+it('keeps unmatched phone and door readings out of the resident view', () => {
+  show([{ ...arrival, source: 'phone', status: 'uncertain', confirmedAt: null }], [now - hour]);
   expect(text('h2')).toBe('Not sure');
   expect(text('article')).toContain('No arrivals or departures recorded');
   expect(text('article')).not.toContain('Came home');
-  expect(text('details')).toContain('Wi-Fi connected');
-  expect(container.querySelector('details')?.open).toBe(false);
+  expect(container.textContent).not.toMatch(/Phone activity|Door activity|Wi-Fi/);
+  expect(container.querySelector('details')).toBeNull();
 });
 
 it('keeps the person selected while loading and never previews a made-up status', () => {
@@ -145,10 +144,10 @@ it.each(['entered', 'left'] as const)('explains consecutive %s events even acros
     { ...arrival, direction },
   ]);
   expect(text('.ph-gap')).toBe(direction === 'entered' ? 'No departure recorded' : 'No arrival recorded');
-  expect(container.querySelectorAll('article summary')).toHaveLength(2);
+  expect(container.querySelectorAll('article .ph-trip')).toHaveLength(2);
   expect(container.querySelectorAll('.ph-gap')).toHaveLength(1);
-  expect(container.querySelector('article details')?.nextElementSibling?.className).toBe('ph-gap');
-  expect(text('summary')).not.toContain(' for ');
+  expect(container.querySelector('article .ph-trip')?.nextElementSibling?.className).toBe('ph-gap');
+  expect(text('.ph-trip')).not.toContain(' for ');
 });
 
 it.each(['match', 'visitor', 'restart', 'missing', 'return', 'offline'])(
@@ -186,7 +185,7 @@ it.each(['match', 'visitor', 'restart', 'missing', 'return', 'offline'])(
     );
     expect(text('.ph-gap')).toBe(scenario === 'match' ? 'Likely went out around 01:30' : 'No departure recorded');
     expect(text('h2')).toBe('Home');
-    expect(container.querySelectorAll('article summary')).toHaveLength(2);
+    expect(container.querySelectorAll('article .ph-trip')).toHaveLength(2);
     expect(sendMessagePromise).toHaveBeenCalledTimes(1);
   }
 );
