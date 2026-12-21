@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { HassConnect } from '@hakit/core';
+import { PresenceProvider } from './components/Timeline/ResidentHistory';
 import { Dashboard } from './components/Dashboard';
 
 function hasInheritedHassConnection() {
@@ -45,7 +46,9 @@ function App() {
         hassToken={hassToken}
         options={inheritsParentConnection ? { handleResumeOptions: { suspendWhenHidden: false } } : undefined}
       >
-        <Dashboard />
+        <PresenceProvider>
+          <Dashboard />
+        </PresenceProvider>
       </HassConnect>
     </>
   );
