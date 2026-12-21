@@ -202,3 +202,40 @@
     top: 0;
   }
 }
+.person-history .ph-phone {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 16px 0;
+  color: var(--text-2);
+}
+.person-history .ph-phone span {
+  flex: 1;
+}
+.person-history .ph-phone small {
+  display: block;
+}
+.person-history .ph-diagnostics {
+  margin-top: 16px;
+  color: var(--text-2);
+  font-size: var(--fs-label);
+}
+.person-history .ph-diagnostics p {
+  margin-bottom: 8px;
+}
+.person-history .ph-bar .ph-estimate:not([data-state='uncertain']) {
+  background:
+    radial-gradient(var(--tone) 1px, transparent 1.5px) 0 0/5px 5px,
+    color-mix(in srgb, var(--tone) 22%, transparent);
+}
+.person-history .ph-note {
+  display: block;
+  margin-top: 8px;
+}
+.person-history .ph-diagnostics summary::after {
+  content: '+';
+  margin-left: auto;
+}
+.person-history .ph-diagnostics[open] summary::after {
+  content: '−';
+}
