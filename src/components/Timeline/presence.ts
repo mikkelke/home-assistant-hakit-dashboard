@@ -28,7 +28,8 @@ export function currentPresence(person: Person, live: HassEntity | undefined, at
   const latest = person.passages.at(-1);
   const signal = person.lastSignal;
   // A new Wi-Fi edge can reach the dashboard before Recorder has persisted it.
-  if (!live || !latest || !signal || live.state !== signal.state || !(Date.parse(live.last_changed ?? '') <= signal.ts + 1))
+  // Home Assistant resets last_changed at startup, so compare with the last row and not the last edge.
+  if (!live || !latest || !signal || live.state !== signal.state || !(Date.parse(live.last_changed ?? '') <= person.recordedAt + 1))
     return 'uncertain';
   if (!latest.source && latest.status === 'confirmed' && latest.confirmedAt != null && latest.confirmedAt <= at) {
     if (latest.direction === 'entered' && live.state === 'home') return 'home';
