@@ -6,7 +6,6 @@ const now = Date.parse('2026-03-26T14:00:00Z');
 const ago = (seconds: number) => new Date(now - seconds * 1000).toISOString();
 const entity = (state: string): HassEntity => ({ entity_id: 'test', state, attributes: {}, last_changed: ago(600), last_updated: ago(10) });
 const room = { ...entity('Kitchen'), attributes: { source: 'model', confidence: 0.9, fresh_scanners: 4 } };
-const door = entity('off');
 const person = {
   id: 'a',
   name: 'A',
@@ -15,6 +14,8 @@ const person = {
   checks: new Map(),
   lastSignal: { ts: now - 600000, state: 'home' },
   recordedAt: now - 600000,
+  gpsId: 'device_tracker.a',
+  doorAt: now - 600000,
   passages: [
     { openedAt: now - 600000, confirmedAt: null, source: 'phone' as const, direction: 'entered' as const, status: 'uncertain' as const },
   ],
@@ -32,7 +33,7 @@ it.each([
   { ...room, last_updated: ago(95) },
   { ...room, attributes: { ...room.attributes, fresh_scanners: 2 } },
 ])('rejects weak or stale room evidence %#', evidence => {
-  expect(currentPresence(person, entity('home'), now, evidence, door)).toBe('uncertain');
+  expect(currentPresence(person, entity('home'), now, evidence)).toBe('uncertain');
 });
 
 it('reads away only when the phone left Wi-Fi five minutes ago and no scanner hears it', () => {
@@ -41,6 +42,7 @@ it('reads away only when the phone left Wi-Fi five minutes ago and no scanner he
   expect(currentPresence(gone, entity('not_home'), now, room)).toBe('uncertain');
   expect(currentPresence(gone, entity('not_home'), now)).toBe('uncertain');
   expect(currentPresence(gone, entity('not_home'), now, entity('unavailable'))).toBe('uncertain');
+  expect(currentPresence({ ...gone, lastSignal: { ts: now - 1000, state: 'not_home' } }, entity('not_home'), now, room, true)).toBe('away');
   const recent = { ...gone, lastSignal: { ts: now - 299000, state: 'not_home' } };
   expect(currentPresence(recent, entity('not_home'), now, entity('unknown'))).toBe('uncertain');
 });
@@ -72,4 +74,23 @@ it.each(['home', 'not_home'])('keeps a confirmed %s status when a restart resets
   const live = { ...entity(state), last_changed: ago(60) };
   expect(currentPresence(known, live, now)).toBe('uncertain');
   expect(currentPresence({ ...known, recordedAt: now - 30000 }, live, now)).toBe(state === 'home' ? 'home' : 'away');
+});
+
+it('holds the status behind a closed door, but not for ever', () => {
+  const lost = (minutes: number) => ({
+    ...person,
+    doorAt: now - (minutes + 16) * 60000,
+    lastSignal: { ts: now - minutes * 60000, state: 'not_home' },
+    recordedAt: now,
+  });
+  expect(currentPresence(lost(29), entity('not_home'), now, entity('unknown'))).toBe('home');
+  expect(currentPresence(lost(30), entity('not_home'), now, entity('unknown'))).toBe('away');
+  expect(currentPresence(lost(29), entity('not_home'), now, entity('unknown'), true)).toBe('away');
+  const silent = { ...person, doorAt: now - 15 * 60000, lastSignal: { ts: now - 15 * 60000, state: 'home' } };
+  expect(currentPresence(silent, entity('home'), now, entity('unknown'))).toBe('home');
+  expect(currentPresence(silent, entity('home'), now, entity('unknown'), true)).toBe('uncertain');
+  expect(currentPresence({ ...silent, doorAt: now - 14 * 60000 }, entity('home'), now, entity('unknown'))).toBe('uncertain');
+  expect(currentPresence({ ...silent, lastSignal: { ts: now - 60000, state: 'home' } }, entity('home'), now, entity('Landing'))).toBe(
+    'uncertain'
+  );
 });

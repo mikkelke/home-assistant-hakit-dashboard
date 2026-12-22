@@ -3,11 +3,11 @@ import { APARTMENT_DOOR_OPEN_ENTITY } from '../../config/entities';
 import { toAttributePoints, toPoints, type HistoryPoint } from '../../home/eventHistory';
 import type { HouseholdMember } from '../../home/household';
 import type { RawHistoryEntry } from '../../utils/temperatureHistory';
-import { departureChecks, unnamedOpening } from './departureEstimate';
+import { departureChecks } from './departureEstimate';
+import { isFar } from './gps';
 import type { Passage } from './PersonTimeline';
 
 type History = Record<string, (RawHistoryEntry & { a?: Record<string, unknown> })[]>;
-const visitor = 'sensor.untracked_visitor';
 const entry = 'sensor.door_entry';
 const minute = 60000;
 const maxInterruptionMs = 30_000;
@@ -17,7 +17,7 @@ function changes(rows: HistoryPoint[]) {
   return rows.filter((p, i) => !i || p.state !== rows[i - 1].state);
 }
 
-export function personHistory(raw: History, member: HouseholdMember, now: number) {
+export function personHistory(raw: History, member: HouseholdMember, now: number, home?: Record<string, unknown>) {
   const door = changes(toPoints(raw[APARTMENT_DOOR_OPEN_ENTITY]));
   const restarts = toPoints(raw[entry]).filter(p => ['none', 'unavailable'].includes(p.state));
   const labels = toAttributePoints(raw[entry]);
@@ -91,33 +91,38 @@ export function personHistory(raw: History, member: HouseholdMember, now: number
     confirmed.set(edge, { openedAt, closedAt: close.ts, wifiAt: edge.openedAt, confirmedAt: finish, direction, status: 'confirmed' });
   }
   diagnostics.sort((a, b) => a - b);
-  // The door decision precedes a delayed Wi-Fi return. Only fill an unclaimed edge after a confirmed exit.
-  const visitors = changes(toPoints(raw[visitor]));
+  // The door is the only way in or out, so a phone that changed sides did it at an opening.
+  const outside = toAttributePoints(raw[member.gpsEntityId]).filter(p => isFar(p.attributes, home));
+  const others = labels
+    .filter(({ attributes: a }) => [a.entered, a.left].some(group => Array.isArray(group) && group.length))
+    .map(p => Date.parse(String(p.attributes.door_opened_at)));
+  const claimed = (t: number) => others.some(stamp => stamp - 2000 <= t && t < stamp + 1000);
+  let last = -Infinity;
   const all = moves
     .map((edge, i): Passage => {
-      const matched = confirmed.get(edge);
-      if (matched) return matched;
-      const exit = confirmed.get(moves[i - 1]);
-      if (edge.source !== 'phone' || edge.direction !== 'entered' || exit?.direction !== 'left' || !exit.wifiAt || !exit.confirmedAt)
-        return edge;
-      const { confirmedAt, wifiAt } = exit;
-      const wifi = edge.openedAt;
-      const until = wifi + 2 * minute;
-      if (until > now || moves[i + 1]?.openedAt <= until || candidates.some(c => c.edges.includes(edge))) return edge;
-      const contacts = door.filter(p => p.ts > confirmedAt && p.ts >= wifi - 15 * minute && p.ts <= until);
-      if (contacts.length !== 2 || contacts[0].state !== 'on' || contacts[1].state !== 'off') return edge;
-      const openedAt = contacts[0].ts;
-      const closedAt = contacts[1].ts;
-      if (closedAt > wifi || openedAt - wifiAt < 5 * minute || openedAt < now - week) return edge;
-      if (restarts.some(p => p.ts >= wifiAt && p.ts <= until)) return edge;
-      if (visitors.filter(p => p.ts <= openedAt).at(-1)?.state !== 'none' || visitors.some(p => p.ts > openedAt && p.ts <= until))
-        return edge;
-      if (door.filter(p => p.ts < openedAt).at(-1)?.state !== 'off') return edge;
-      if (door.some(p => p.ts > confirmedAt && p.ts <= until && !['on', 'off'].includes(p.state))) return edge;
-      if (!unnamedOpening(labels, openedAt)) return edge;
-      return { ...edge, source: 'return', openedAt, closedAt };
+      const trip = confirmed.get(edge) ?? inferTrip(edge, i);
+      if (trip !== edge) last = trip.openedAt;
+      return trip;
     })
     .sort((a, b) => a.openedAt - b.openedAt);
+
+  function inferTrip(edge: Passage, i: number): Passage {
+    if (edge.source !== 'phone') return edge;
+    const wifi = edge.openedAt;
+    const next = moves[i + 1]?.openedAt ?? now;
+    const [from, to] = edge.direction === 'left' ? [wifi, next] : [moves[i - 1].openedAt, wifi];
+    const gps = outside.some(p => p.ts >= from && p.ts <= to);
+    if (next - wifi < 2 * minute || !(gps || to - from >= 10 * minute)) return edge;
+    const near = openings
+      .filter(
+        p => p.ts > Math.max(last, edge.direction === 'entered' ? from : 0) && p.ts >= wifi - 15 * minute && p.ts <= wifi + 3 * minute
+      )
+      .sort((a, b) => Math.abs(a.ts - wifi) - Math.abs(b.ts - wifi));
+    const opening =
+      near.find(p => named.get(p.ts)?.direction === edge.direction) ?? near.find(p => !named.has(p.ts) && (gps || !claimed(p.ts)));
+    if (!opening && !gps) return edge;
+    return { ...edge, source: 'door', openedAt: opening?.ts ?? wifi };
+  }
   const seed = all.filter(p => p.openedAt < now - week).at(-1);
   const passages = all.filter(p => p.openedAt >= now - week);
   if (seed) passages.unshift({ ...seed, source: 'baseline' });
@@ -128,8 +133,8 @@ export function personHistory(raw: History, member: HouseholdMember, now: number
     const gap = passages[i];
     const recovery = passages[i + 1];
     if (
-      previous?.status === 'confirmed' &&
-      !previous.source &&
+      previous &&
+      (previous.source === 'door' || (previous.status === 'confirmed' && !previous.source)) &&
       gap.direction === 'unknown' &&
       recovery?.source === 'baseline' &&
       recovery.direction === previous.direction &&
@@ -144,6 +149,7 @@ export function personHistory(raw: History, member: HouseholdMember, now: number
     timeline.push(gap);
   }
   for (const t of diagnostics) {
+    if (timeline.some(p => p.source === 'door' && p.openedAt === t)) continue;
     const prev = timeline
       .filter(p => p.openedAt < t)
       .sort((a, b) => a.openedAt - b.openedAt)
@@ -156,8 +162,13 @@ export function personHistory(raw: History, member: HouseholdMember, now: number
   return { id: member.personEntityId, name: member.name, passages: timeline, diagnostics, checks };
 }
 
-export async function readPersonHistory(connection: Connection, members: readonly HouseholdMember[], now: number) {
-  const ids = [APARTMENT_DOOR_OPEN_ENTITY, entry, visitor, ...members.map(m => m.personEntityId)];
+export async function readPersonHistory(
+  connection: Connection,
+  members: readonly HouseholdMember[],
+  now: number,
+  home?: Record<string, unknown>
+) {
+  const ids = [APARTMENT_DOOR_OPEN_ENTITY, entry, ...members.flatMap(m => [m.personEntityId, m.gpsEntityId])];
   const raw = await connection.sendMessagePromise<History>({
     type: 'history/history_during_period',
     start_time: new Date(now - week - 20 * minute).toISOString(),
@@ -168,10 +179,15 @@ export async function readPersonHistory(connection: Connection, members: readonl
     significant_changes_only: false,
   });
 
+  const doorAt = toPoints(raw[APARTMENT_DOOR_OPEN_ENTITY])
+    .filter(p => p.state === 'on')
+    .at(-1)?.ts;
   return members.map(member => {
     const phone = toPoints(raw[member.personEntityId]);
     return {
-      ...personHistory(raw, member, now),
+      ...personHistory(raw, member, now, home),
+      gpsId: member.gpsEntityId,
+      doorAt: doorAt ?? 0,
       roomId: `sensor.${member.key}_ble_room`,
       lastSignal: changes(phone).at(-1),
       recordedAt: phone.at(-1)?.ts ?? 0,

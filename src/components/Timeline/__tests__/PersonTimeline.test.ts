@@ -99,7 +99,7 @@ it('keeps unmatched phone and door readings out of the resident view', () => {
 
 it.each([
   ['phone', 'left', 'away', 'Away'],
-  ['return', 'entered', 'home', 'Home'],
+  ['door', 'entered', 'home', 'Home'],
 ] as const)('dates a status known only from a %s signal as approximate', (source, direction, current, label) => {
   const signal: Passage = { openedAt: now - hour, direction, status: 'uncertain', source, confirmedAt: null };
   const before: Passage = { ...arrival, openedAt: now - 5 * hour, confirmedAt: now - 4 * hour, direction: 'left' };
@@ -214,11 +214,11 @@ it('explains an estimated return between departures without claiming a precise d
   const exit = { ...arrival, direction: 'left' as const };
   show([
     { ...exit, openedAt: now - 5 * hour, confirmedAt: now - 5 * hour + 60000 },
-    { ...arrival, source: 'return', status: 'uncertain', confirmedAt: null, openedAt: now - 3 * hour },
+    { ...arrival, source: 'door', status: 'uncertain', confirmedAt: null, openedAt: now - 3 * hour },
     exit,
   ]);
   expect(text('.ph-gap')).toBeUndefined();
-  expect(container.textContent).toContain('Likely came home');
+  expect(container.textContent).toContain('Came home');
   expect(container.querySelectorAll('.ph-trip')).toHaveLength(3);
   expect(text('.ph-trip')).not.toContain('Home for');
   expect(text('h2')).toBe('Away');

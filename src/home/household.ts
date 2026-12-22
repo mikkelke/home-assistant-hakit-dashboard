@@ -8,6 +8,8 @@ export interface HouseholdMember {
   name: string;
   personEntityId: string;
   sleepModeEntityId: string;
+  /** Their phone's GPS tracker. */
+  gpsEntityId: string;
   /** HA area id of their room. Claudia's room is still the area `office`. */
   roomAreaId: string;
   /** The Music Assistant player their phone registers as; it exists only while the MA app runs. */
@@ -20,6 +22,7 @@ export const HOUSEHOLD: readonly HouseholdMember[] = [
     name: 'Mikkel',
     personEntityId: 'person.mikkel',
     sleepModeEntityId: 'input_boolean.mikkel_sleep_mode',
+    gpsEntityId: 'device_tracker.of9p',
     roomAreaId: 'bedroom',
     phonePlayerEntityId: 'media_player.mikkels_phone',
   },
@@ -28,6 +31,7 @@ export const HOUSEHOLD: readonly HouseholdMember[] = [
     name: 'Kristine',
     personEntityId: 'person.kristine',
     sleepModeEntityId: 'input_boolean.kristine_sleep_mode',
+    gpsEntityId: 'device_tracker.kristine_iphone',
     roomAreaId: 'kristines_room',
   },
   {
@@ -35,6 +39,7 @@ export const HOUSEHOLD: readonly HouseholdMember[] = [
     name: 'Claudia',
     personEntityId: 'person.claudia',
     sleepModeEntityId: 'input_boolean.claudia_sleep_mode',
+    gpsEntityId: 'device_tracker.claudias_iphone',
     roomAreaId: 'office',
   },
 ];
