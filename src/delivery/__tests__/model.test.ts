@@ -445,6 +445,10 @@ describe('plannedText', () => {
     expect(plannedText(at('2026-11-13T14:00:00+01:00'), at('2026-11-13T14:00:00+01:00'), NOW)).toBe('Fri 14:00');
   });
 
+  it('gives only the day when the whole day is planned', () => {
+    expect(plannedText(at('2026-11-12T00:00:00+01:00'), at('2026-11-12T23:59:59+01:00'), NOW)).toBe('Tomorrow');
+  });
+
   it('gives nothing when the carrier has not planned a day', () => {
     expect(plannedText(null, null, NOW)).toBeNull();
   });

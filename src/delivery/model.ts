@@ -272,6 +272,7 @@ const STATUS_WORDS: ReadonlyMap<string, string> = new Map([
   ['registered', 'Not sent yet'],
   ['in_transit', 'On the way'],
   ['out_for_delivery', 'Out for delivery'],
+  ['to_pickup_point', 'On the way to the pickup point'],
   ['at_pickup_point', 'At the pickup point'],
   ['returning', 'Going back to sender'],
   ['problem', 'Problem'],
@@ -295,10 +296,14 @@ function dayText(ms: number, nowMs: number): string {
   return `${weekday(ms)} ${day} ${MONTHS[month - 1]}`;
 }
 
-/** When a parcel is planned: "Thu 14–18" for a window, "Thu 14:00" for one time; null when the carrier gives none. */
+/** When a parcel is planned: "Thu 14–18" for a window, "Thu 14:00" for one time, "Thu" for a whole day; null when the
+ * carrier gives none. */
 export function plannedText(fromMs: number | null, toMs: number | null, nowMs: number): string | null {
   const start = fromMs ?? toMs;
   if (start == null) return null;
+  if (fromMs != null && toMs != null && fromMs === homeDayStartMs(fromMs) && toMs - fromMs >= DAY_MS - MINUTE_MS) {
+    return dayText(start, nowMs);
+  }
   const when = fromMs != null && toMs != null && fromMs < toMs ? windowText(fromMs, toMs) : formatHomeClock(start);
   return `${dayText(start, nowMs)} ${when}`;
 }
@@ -315,6 +320,7 @@ export interface UpcomingView {
 }
 
 const STATUS_ICONS: ReadonlyMap<string, string> = new Map([
+  ['to_pickup_point', 'mdi:storefront-outline'],
   ['at_pickup_point', 'mdi:storefront-outline'],
   ['returning', 'mdi:keyboard-return'],
   ['problem', 'mdi:alert-circle-outline'],
