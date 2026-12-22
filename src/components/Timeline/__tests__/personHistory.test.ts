@@ -43,7 +43,7 @@ describe('personal timeline', () => {
       now
     );
     expect(diagnostics).toHaveLength(2);
-    expect(passages.at(-1)?.source).toBe('phone');
+    expect(passages.filter(p => p.source === 'door').map(p => p.openedAt)).toEqual([at(17)]);
   });
   it('retains the evidence when the contact history is missing', () => {
     const result = personHistory({ ...data, [door]: [] }, who, now);
@@ -53,7 +53,7 @@ describe('personal timeline', () => {
   it('does not link signals across a restart', () => {
     const result = personHistory({ ...data, 'sensor.door_entry': [label(0), point(150, 'none')] }, who, now);
     expect(result.diagnostics).toEqual([at(0)]);
-    expect(result.passages.at(-1)?.source).toBe('phone');
+    expect(result.passages.at(-1)).toMatchObject({ source: 'door', confirmedAt: null });
   });
   it('handles history boundaries, outages and missing contacts without inventing trips', () => {
     const result = personHistory(
@@ -121,7 +121,7 @@ describe('personal timeline', () => {
     await readPersonHistory({ sendMessagePromise } as unknown as Connection, [who], now);
     expect(sendMessagePromise).toHaveBeenCalledTimes(1);
     for (const [request] of sendMessagePromise.mock.calls) {
-      expect(request.entity_ids).toEqual([door, 'sensor.door_entry', 'sensor.untracked_visitor', who.personEntityId]);
+      expect(request.entity_ids).toEqual([door, 'sensor.door_entry', who.personEntityId, who.gpsEntityId]);
       expect(Date.parse(request.end_time) - Date.parse(request.start_time)).toBe(7 * 86400000 + 1200000);
     }
   });
@@ -158,39 +158,67 @@ describe('retrospective departure', () => {
   });
 });
 
-describe('return after an unnamed opening', () => {
-  const unknown = { ...point(945, 'unknown'), a: { ...label(900).a, left: [], entered: [] } };
+describe('trips from the door and the phone', () => {
+  const home = { latitude: 55, longitude: 12 };
+  const fix = (t: number, latitude: number) => ({ ...point(t, 'x'), a: { latitude, longitude: 12, gps_accuracy: 20 } });
   const raw = {
-    [door]: [...data[door], point(900, 'on'), point(906, 'off')],
-    'sensor.door_entry': [label(0), unknown],
-    'sensor.untracked_visitor': [point(-100, 'none')],
-    [who.personEntityId]: [...data[who.personEntityId], point(1190, 'home')],
+    [door]: [point(-100, 'off'), point(0, 'on'), point(3, 'off'), point(1500, 'on'), point(1504, 'off')],
+    [who.personEntityId]: [point(-100, 'home'), point(200, 'not_home'), point(1490, 'home')],
   };
-  it('dates the estimate to the door only after the phone has stayed home', () => {
-    for (const t of [940, 1190, 1309]) expect(personHistory(raw, who, at(t)).passages.some(p => p.source === 'return')).toBe(false);
-    const result = personHistory(raw, who, at(1310));
-    expect(result.passages.at(-1)).toMatchObject({
-      source: 'return',
-      direction: 'entered',
-      openedAt: at(900),
-      wifiAt: at(1190),
-      confirmedAt: null,
-    });
-    expect(result.passages.filter(p => p.status === 'confirmed')).toHaveLength(1);
+  const until = (rows: object, t: number) =>
+    Object.fromEntries(Object.entries(rows).map(([id, list]) => [id, (list as { lu: number }[]).filter(p => p.lu * 1000 <= t)]));
+  const trips = (override: object, t = now) =>
+    personHistory(until({ ...raw, ...override }, t) as typeof raw, who, t, home)
+      .passages.filter(p => p.source === 'door')
+      .map(p => [p.direction, (p.openedAt - at(0)) / 1000]);
+
+  it('dates an unnamed trip to the opening', () => {
+    expect(trips({})).toEqual([
+      ['left', 0],
+      ['entered', 1500],
+    ]);
   });
-  it.each([
-    { [door]: [...raw[door], point(1000, 'on'), point(1006, 'off')] },
-    { [door]: [...raw[door], point(1250, 'on')] },
-    { [door]: [...data[door], point(900, 'on')] },
-    { [who.personEntityId]: [...raw[who.personEntityId], point(1200, 'not_home')] },
-    { [who.personEntityId]: [...data[who.personEntityId], point(820, 'home')] },
-    { [who.personEntityId]: [...data[who.personEntityId], point(1900, 'home')] },
-    { 'sensor.door_entry': [label(0), unknown, point(950, 'none')] },
-    { 'sensor.door_entry': [unknown] },
-    { 'sensor.door_entry': [label(0), { ...unknown, a: { ...unknown.a, entered: ['B'] } }] },
-    { 'sensor.untracked_visitor': [point(-100, 'guest')] },
-    { 'sensor.untracked_visitor': [] },
-  ])('rejects incomplete or ambiguous evidence %#', override => {
-    expect(personHistory({ ...raw, ...override }, who, now).passages.some(p => p.source === 'return')).toBe(false);
+  it('waits until the absence is long enough or GPS confirms it', () => {
+    expect(trips({}, at(799))).toEqual([]);
+    expect(trips({}, at(800))).toEqual([['left', 0]]);
+    expect(trips({ [who.gpsEntityId]: [fix(300, 55.1)] }, at(400))).toEqual([['left', 0]]);
+    expect(trips({ [who.gpsEntityId]: [fix(300, 55.001)] }, at(400))).toEqual([]);
+  });
+  it('needs an opening unless GPS shows the phone outside', () => {
+    expect(trips({ [door]: [point(-100, 'off')] })).toEqual([]);
+    expect(trips({ [door]: [point(-100, 'off')], [who.gpsEntityId]: [fix(600, 55.1)] })).toEqual([
+      ['left', 200],
+      ['entered', 1490],
+    ]);
+  });
+  it('needs GPS when the opening is known to be someone else', () => {
+    const other = { ...label(0), a: { ...label(0).a, left: ['B'] } };
+    const departed = { 'sensor.door_entry': [other], [who.personEntityId]: raw[who.personEntityId].slice(0, 2) };
+    expect(trips(departed)).toEqual([]);
+    expect(trips({ ...departed, [who.gpsEntityId]: [fix(600, 55.1)] })).toEqual([['left', 0]]);
+  });
+  it('ends on the trip and not on the older status when a named opening failed confirmation', () => {
+    const { passages } = personHistory(
+      {
+        [door]: [
+          point(-1000, 'off'),
+          point(-900, 'on'),
+          point(-895, 'off'),
+          point(0, 'on'),
+          point(3, 'off'),
+          point(50, 'on'),
+          point(52, 'off'),
+        ],
+        'sensor.door_entry': [label(-900, 'entered'), label(0)],
+        [who.personEntityId]: [point(-1000, 'not_home'), point(-890, 'home'), point(200, 'not_home')],
+      },
+      who,
+      now,
+      home
+    );
+    expect(passages.at(-1)).toMatchObject({ source: 'door', direction: 'left', openedAt: at(0) });
+  });
+  it('ignores a short Wi-Fi drop while someone else uses the door', () => {
+    expect(trips({ [who.personEntityId]: [point(-100, 'home'), point(200, 'not_home'), point(400, 'home')] })).toEqual([]);
   });
 });

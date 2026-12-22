@@ -6,6 +6,7 @@ import { useTrackedEntities } from '../../hooks/useTrackedEntities';
 import { APARTMENT_DOOR_OPEN_ENTITY } from '../../config/entities';
 import { PersonTimeline } from './PersonTimeline';
 import { readPersonHistory } from './personHistory';
+import { isFar } from './gps';
 import { PresenceContext, currentPresence } from './presence';
 
 type Snapshot = { people: Awaited<ReturnType<typeof readPersonHistory>>; at: number };
@@ -27,6 +28,11 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
   const [viewing, setViewing] = useState(false);
   const request = useRef<(delay: number) => void>(() => {});
   const viewingRef = useRef(false);
+  const home = entities['zone.home']?.attributes;
+  const homeRef = useRef(home);
+  useEffect(() => {
+    homeRef.current = home;
+  }, [home]);
   const snapshot = data?.connection === connection && data?.visible === visible ? data : undefined;
   useEffect(() => {
     if (!connection || !members.length) return;
@@ -52,7 +58,7 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
       const at = Date.now();
       let delay = 15 * 60000;
       try {
-        const people = await readPersonHistory(connection, members, at);
+        const people = await readPersonHistory(connection, members, at, homeRef.current);
         for (const person of people) {
           const latest = person.passages.at(-1);
           if (latest?.source === 'phone' && latest.direction === 'entered' && latest.openedAt + 120000 > at)
@@ -101,7 +107,7 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
           entities[person.id],
           Math.max(now, snapshot?.at ?? 0),
           entities[person.roomId],
-          entities[APARTMENT_DOOR_OPEN_ENTITY]
+          isFar(entities[person.gpsId]?.attributes, home)
         ),
   }));
   return (

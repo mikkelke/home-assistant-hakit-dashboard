@@ -336,11 +336,6 @@ span.sky-av-slot {
   box-shadow: 0 0 0 2px #0e1118;
 }
 
-.sky-av.is-likely .sky-av-dot {
-  background: #0e1118;
-  border: 2px solid #34d399;
-}
-
 .sky-av.is-uncertain .sky-av-dot {
   background: var(--text-2);
 }

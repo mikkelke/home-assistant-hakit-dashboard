@@ -13,7 +13,6 @@
   [data-state='away'] {
     --tone: var(--accent-sky);
   }
-  [data-state='likely'],
   [data-state='uncertain'],
   [data-state='pending'] {
     --tone: var(--text-2);
@@ -219,8 +218,4 @@
   content: '';
   flex: 1;
   border-top: 1px dashed var(--line);
-}
-
-.person-history .ph-return {
-  --tone: color-mix(in srgb, var(--band-cheap) 55%, var(--panel));
 }

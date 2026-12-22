@@ -66,10 +66,6 @@ function AvatarFace({ look, size, isViewer }: { look: PersonLook; size: AvatarSi
   );
 }
 
-function presenceLabel(look: PersonLook) {
-  return stateWord(look) === 'likely' ? 'likely home' : stateWord(look);
-}
-
 function stateWord(look: PersonLook): string {
   return look.isSleeping ? 'asleep' : look.presence;
 }
@@ -79,7 +75,7 @@ export function PersonAvatar({ entity, entities, hassUrl, size = 'strip', isView
   const look = usePersonLook(entity, entities, hassUrl);
   if (!look) return null;
   return (
-    <span className='sky-av-slot' role='img' aria-label={`${look.name}, ${presenceLabel(look)}`}>
+    <span className='sky-av-slot' role='img' aria-label={`${look.name}, ${stateWord(look)}`}>
       <AvatarFace look={look} size={size} isViewer={isViewer} />
     </span>
   );
@@ -204,7 +200,7 @@ export function PersonStatus({ entity, entities, hassUrl, size = 'sky' }: Person
 
   return (
     <>
-      <button type='button' className='sky-av-slot' onClick={() => setShowInfo(true)} aria-label={`${look.name}, ${presenceLabel(look)}`}>
+      <button type='button' className='sky-av-slot' onClick={() => setShowInfo(true)} aria-label={`${look.name}, ${stateWord(look)}`}>
         <AvatarFace look={look} size={size} isViewer={false} />
       </button>
 

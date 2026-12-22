@@ -25,7 +25,7 @@ function at(rows: HistoryPoint[], time: number) {
   return rows.filter(p => p.ts <= time).at(-1)?.state;
 }
 
-export function unnamedOpening(labels: AttributePoint[], opened: number) {
+function unnamedOpening(labels: AttributePoint[], opened: number) {
   const decisions = labels.filter(p => {
     const t = Date.parse(String(p.attributes.door_opened_at));
     return opened >= t - 2000 && opened < t + 1000;
