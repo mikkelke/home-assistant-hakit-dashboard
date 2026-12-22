@@ -97,6 +97,26 @@ it('keeps unmatched phone and door readings out of the resident view', () => {
   expect(container.querySelector('details')).toBeNull();
 });
 
+it.each([
+  ['phone', 'left', 'away', 'Away'],
+  ['return', 'entered', 'home', 'Home'],
+] as const)('dates a status known only from a %s signal as approximate', (source, direction, current, label) => {
+  const signal: Passage = { openedAt: now - hour, direction, status: 'uncertain', source, confirmedAt: null };
+  const before: Passage = { ...arrival, openedAt: now - 5 * hour, confirmedAt: now - 4 * hour, direction: 'left' };
+  root = createRoot(container);
+  act(() =>
+    root.render(
+      createElement(PersonTimeline, {
+        people: [{ id: 'a', name: 'A', passages: [before, signal], current }],
+        initialId: 'a',
+        snapshot: now,
+      })
+    )
+  );
+  expect(text('h2')).toBe(label);
+  expect(text('section p')).toBe('Since about 03:30');
+});
+
 it('keeps the person selected while loading and never previews a made-up status', () => {
   root = createRoot(container);
   const render = (snapshot?: number, offline = false) =>

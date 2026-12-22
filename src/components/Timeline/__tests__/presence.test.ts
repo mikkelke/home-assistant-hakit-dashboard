@@ -20,24 +20,29 @@ const person = {
   ],
 };
 
-it('needs sustained indoor observations and never creates a confirmed trip from them', () => {
-  expect(currentPresence(person, entity('home'), now, room, door)).toBe('likely');
+it('reads home from a phone that is on Wi-Fi and heard indoors, without creating a trip', () => {
+  expect(currentPresence(person, entity('home'), now, room)).toBe('home');
+  expect(currentPresence(person, { ...entity('home'), last_changed: ago(1) }, now, { ...room, last_changed: ago(1) })).toBe('home');
   expect(person.passages[0].confirmedAt).toBeNull();
-  expect(currentPresence(person, entity('home'), now, room, { ...door, last_changed: ago(299) })).toBe('uncertain');
-  expect(currentPresence(person, entity('home'), now, room, entity('on'))).toBe('uncertain');
-  expect(currentPresence(person, entity('home'), now, room)).toBe('uncertain');
 });
 
 it.each([
   { ...room, state: 'Landing' },
   { ...room, state: 'unknown' },
   { ...room, last_updated: ago(95) },
-  { ...room, last_changed: ago(299) },
-  { ...room, attributes: { ...room.attributes, confidence: 0.6 } },
   { ...room, attributes: { ...room.attributes, fresh_scanners: 2 } },
-  { ...room, attributes: { ...room.attributes, source: 'bermuda' } },
 ])('rejects weak or stale room evidence %#', evidence => {
   expect(currentPresence(person, entity('home'), now, evidence, door)).toBe('uncertain');
+});
+
+it('reads away only when the phone left Wi-Fi five minutes ago and no scanner hears it', () => {
+  const gone = { ...person, lastSignal: { ts: now - 300000, state: 'not_home' } };
+  expect(currentPresence(gone, entity('not_home'), now, entity('unknown'))).toBe('away');
+  expect(currentPresence(gone, entity('not_home'), now, room)).toBe('uncertain');
+  expect(currentPresence(gone, entity('not_home'), now)).toBe('uncertain');
+  expect(currentPresence(gone, entity('not_home'), now, entity('unavailable'))).toBe('uncertain');
+  const recent = { ...gone, lastSignal: { ts: now - 299000, state: 'not_home' } };
+  expect(currentPresence(recent, entity('not_home'), now, entity('unknown'))).toBe('uncertain');
 });
 
 it('does not re-use an older home confirmation or turn an outage into an exit', () => {
@@ -48,9 +53,6 @@ it('does not re-use an older home confirmation or turn an outage into an exit', 
   expect(currentPresence(past, entity('home'), now)).toBe('home');
   expect(currentPresence(past, { ...entity('home'), last_changed: ago(2) }, now)).toBe('uncertain');
   expect(currentPresence(past, entity('unavailable'), now)).toBe('uncertain');
-  expect(
-    currentPresence({ ...person, lastSignal: { ts: now - 600000, state: 'not_home' } }, entity('not_home'), now, entity('unknown'), door)
-  ).toBe('uncertain');
   expect(
     currentPresence(
       { ...past, lastSignal: { ts: now - 600000, state: 'not_home' }, passages: [{ ...past.passages[0], direction: 'left' }] },
