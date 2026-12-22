@@ -192,7 +192,8 @@ function History({ person, snapshot, connection }: { person: Props['people'][num
   const spans = [events[start], ...events.slice(start + 1)];
   const lastTrip = events.filter(p => !p.source && ['home', 'away'].includes(state(p, snapshot))).at(-1);
   const estimate =
-    person.current === 'likely' || person.current === 'uncertain' || !latest || !!latest.source || latest.direction === 'unknown';
+    person.current === 'uncertain' || !latest || !!latest.source || latest.direction === 'unknown' || state(latest, snapshot) !== current;
+  const phoneSince = latest?.source && latest.source !== 'baseline' && state(latest, snapshot) === current ? latest.openedAt : undefined;
   const reference = estimate ? lastTrip : latest;
   return (
     <div className='ph-layout'>
@@ -209,6 +210,11 @@ function History({ person, snapshot, connection }: { person: Props['people'][num
             {latest?.source === 'return'
               ? `Around ${homeDayStartMs(latest.openedAt) !== today ? day.format(latest.openedAt) + ' · ' : ''}${formatHomeClock(latest.openedAt)}`
               : 'Arrival time unknown'}
+          </p>
+        ) : phoneSince ? (
+          <p>
+            Since about {homeDayStartMs(phoneSince) !== today && day.format(phoneSince) + ' · '}
+            {formatHomeClock(phoneSince)}
           </p>
         ) : reference ? (
           <p>

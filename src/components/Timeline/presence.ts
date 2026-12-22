@@ -7,30 +7,25 @@ import type { readPersonHistory } from './personHistory';
 type Person = Awaited<ReturnType<typeof readPersonHistory>>[number];
 export type Presence = 'home' | 'away' | 'likely' | 'uncertain';
 
-function sustainedIndoorSignal(room: HassEntity | undefined, door: HassEntity | undefined, now: number) {
-  if (!room || !door || door.state !== 'off' || ['unknown', 'unavailable', 'not_home', 'Landing', ''].includes(room.state)) return false;
+const quiet = ['unknown', 'unavailable', 'not_home', ''];
+
+function heardIndoors(room: HassEntity | undefined, now: number) {
+  if (!room || room.state === 'Landing' || quiet.includes(room.state)) return false;
   const age = now - Date.parse(room.last_updated ?? '');
-  const stableSince = Math.max(Date.parse(room.last_changed ?? ''), Date.parse(door.last_changed ?? ''));
-  const { source, confidence, fresh_scanners } = room.attributes;
-  return (
-    age >= -CLOCK_TICK_MS &&
-    age <= 90_000 &&
-    now - stableSince >= 300_000 &&
-    source === 'model' &&
-    typeof confidence === 'number' &&
-    confidence >= 0.8 &&
-    typeof fresh_scanners === 'number' &&
-    fresh_scanners >= 3
-  );
+  const { fresh_scanners } = room.attributes;
+  return age >= -CLOCK_TICK_MS && age <= 90_000 && typeof fresh_scanners === 'number' && fresh_scanners >= 3;
 }
 
+/** Where the phone is now. Trips still need the door, so this never adds one to the timeline. */
 export function currentPresence(person: Person, live: HassEntity | undefined, at: number, room?: HassEntity, door?: HassEntity): Presence {
   const latest = person.passages.at(-1);
   const signal = person.lastSignal;
+  if (live?.state === 'home' && heardIndoors(room, at)) return 'home';
   // A new Wi-Fi edge can reach the dashboard before Recorder has persisted it.
   // Home Assistant resets last_changed at startup, so compare with the last row and not the last edge.
   if (!live || !latest || !signal || live.state !== signal.state || !(Date.parse(live.last_changed ?? '') <= person.recordedAt + 1))
     return 'uncertain';
+  if (live.state === 'not_home' && room && ['unknown', 'not_home'].includes(room.state) && at - signal.ts >= 300_000) return 'away';
   if (!latest.source && latest.status === 'confirmed' && latest.confirmedAt != null && latest.confirmedAt <= at) {
     if (latest.direction === 'entered' && live.state === 'home') return 'home';
     if (latest.direction === 'left' && live.state === 'not_home') return 'away';
@@ -42,7 +37,6 @@ export function currentPresence(person: Person, live: HassEntity | undefined, at
     Date.parse(door.last_changed ?? '') <= (latest.closedAt ?? 0) + 1
   )
     return 'likely';
-  if (live.state === 'home' && at - signal.ts >= 300_000 && sustainedIndoorSignal(room, door, at)) return 'likely';
   return 'uncertain';
 }
 
