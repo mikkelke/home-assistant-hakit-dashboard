@@ -14,6 +14,7 @@ const person = {
   diagnostics: [],
   checks: new Map(),
   lastSignal: { ts: now - 600000, state: 'home' },
+  recordedAt: now - 600000,
   passages: [
     { openedAt: now - 600000, confirmedAt: null, source: 'phone' as const, direction: 'entered' as const, status: 'uncertain' as const },
   ],
@@ -57,4 +58,16 @@ it('does not re-use an older home confirmation or turn an outage into an exit', 
       now
     )
   ).toBe('away');
+});
+
+it.each(['home', 'not_home'])('keeps a confirmed %s status when a restart resets last_changed', state => {
+  const direction = state === 'home' ? ('entered' as const) : ('left' as const);
+  const known = {
+    ...person,
+    lastSignal: { ts: now - 600000, state },
+    passages: [{ openedAt: now - 700000, confirmedAt: now - 600000, direction, status: 'confirmed' as const }],
+  };
+  const live = { ...entity(state), last_changed: ago(60) };
+  expect(currentPresence(known, live, now)).toBe('uncertain');
+  expect(currentPresence({ ...known, recordedAt: now - 30000 }, live, now)).toBe(state === 'home' ? 'home' : 'away');
 });
