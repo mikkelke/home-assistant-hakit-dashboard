@@ -69,42 +69,33 @@ function hakitEnglishLocalesOnly(): Plugin {
 }
 
 /**
- * `@hakit/core` keeps every entity in one store and, on each incoming WebSocket frame, decides which entities
- * "changed" with `JSON.stringify(previous) === JSON.stringify(next)` (timestamps and context excluded) for ALL of
- * them — thousands of stringify pairs per frame, several frames a second, for as long as a dashboard is open.
- * `home-assistant-js-websocket` hands back the SAME object for every entity that did not change, so an identity
- * check answers nearly all of those comparisons in O(1); only the few entities that actually changed pay for the
- * stringify. The result is identical — same reference always means equal.
- *
- * The library is bundled into hashed chunks, so the function is found by its shape rather than by file name.
- * Throws if no module matched: a `@hakit/core` upgrade that reshapes the store must fail the build loudly, not
- * quietly bring back the per-frame cost.
+ * Replaces the store's `setEntities` in `@hakit/core` with the one in `src/utils/entityStore.ts`. The library is
+ * bundled into hashed chunks, so the function is found by its shape. Throws if it is not found, so that an upgrade
+ * which reshapes the store fails the build instead of bringing the cost of every frame back.
  */
-function hakitEntityEqualityFastPath(): Plugin {
-  const corePath = '/@hakit/core/dist/';
-  // (a, b) => { const { last_changed, last_updated, context, ...x } = a, {...} = b; return JSON.stringify(x) === JSON.stringify(y); }
-  const equality =
-    /(\(\s*(\w+)\s*,\s*(\w+)\s*\)\s*=>\s*\{)(\s*const\s*\{\s*last_changed\s*:\s*\w+\s*,\s*last_updated\s*:\s*\w+\s*,\s*context\s*:\s*\w+\s*,\s*\.\.\.\w+\s*\}\s*=\s*\2\s*,[^;]*;\s*return\s+JSON\.stringify\(\w+\)\s*===\s*JSON\.stringify\(\w+\)\s*;?\s*\})/;
+function hakitEntitySetter(): Plugin {
+  // setEntities: (t) => set((n) => { ... isEqual(p, i) || (a[s] = i, o = !0); ... return o ? {...} : n; })
+  const setter =
+    /setEntities:\s*\((\w+)\)\s*=>\s*(\w+)\(\((\w+)\)\s*=>\s*\{(?:(?!setEntities)[\s\S])*?\s(\w+)\(\w+,\s*\w+\)\s*\|\|(?:(?!setEntities)[\s\S])*?return\s+\w+\s*\?\s*\{[^}]*\}\s*:\s*\3;?\s*\}\)/;
+  const replacement = `${import.meta.dirname.split('\\').join('/')}/src/utils/entityStore.ts`;
   let patched = 0;
 
   return {
-    name: 'hakit-entity-equality-fast-path',
+    name: 'hakit-entity-setter',
     apply: 'build',
     transform(code, id) {
-      if (!id.split('\\').join('/').includes(corePath) || !code.includes('last_changed')) return null;
+      if (!id.split('\\').join('/').includes('/@hakit/core/dist/')) return null;
       const next = code.replace(
-        equality,
-        (_match, head: string, a: string, b: string, body: string) => `${head} if (${a} === ${b}) return true;${body}`
+        setter,
+        (_match, _map: string, set: string, _state: string, isEqual: string) => `setEntities: __entitySetter(${set}, ${isEqual})`
       );
       if (next === code) return null;
       patched += 1;
-      return { code: next, map: null };
+      return { code: `import { entitySetter as __entitySetter } from ${JSON.stringify(replacement)};\n${next}`, map: null };
     },
     buildEnd(error) {
       if (!error && patched === 0) {
-        this.error(
-          'hakit-entity-equality-fast-path: found no entity-equality function in @hakit/core. It probably changed its store — update the plugin or drop it (the dashboard will spend a large share of idle CPU on per-frame JSON.stringify comparisons).'
-        );
+        this.error('hakit-entity-setter: setEntities not found in @hakit/core. It probably changed its store; update the plugin.');
       }
     },
   };
@@ -192,7 +183,7 @@ if (typeof VITE_FOLDER_NAME === 'undefined' || VITE_FOLDER_NAME === '') {
 // https://vite.dev/config/
 export default defineConfig({
   base: `/local/${VITE_FOLDER_NAME}/`,
-  plugins: [hakitEnglishLocalesOnly(), hakitEntityEqualityFastPath(), usedIcons(), react()],
+  plugins: [hakitEnglishLocalesOnly(), hakitEntitySetter(), usedIcons(), react()],
   define: {
     __APP_BUILD_VERSION__: JSON.stringify(buildVersion),
   },
