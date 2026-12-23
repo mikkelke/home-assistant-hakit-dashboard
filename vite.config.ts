@@ -110,6 +110,7 @@ const USED_ICONS = 'virtual:used-icons';
 
 /** Icons Home Assistant names: the rooms' own and those of the house timeline. */
 const HA_ICONS = [
+  'account-question',
   'air-conditioner',
   'air-humidifier-off',
   'battery-charging-low',
@@ -119,16 +120,24 @@ const HA_ICONS = [
   'bed-clock',
   'bed-king',
   'bell-check',
+  'bug-outline',
+  'chart-areaspline',
+  'chart-bell-curve',
+  'chart-box-outline',
   'clock-alert-outline',
+  'close-circle-outline',
   'cloud-alert',
+  'coffee-maker',
   'fire-alert',
   'fridge-alert',
+  'lan-disconnect',
   'lock-check',
   'newspaper',
   'pause-circle-outline',
   'phone-log',
   'pot-steam',
   'restart',
+  'seed',
   'server',
   'shield-home',
   'shower-head',
@@ -137,6 +146,7 @@ const HA_ICONS = [
   'spray',
   'stairs',
   'toothbrush-electric',
+  'update',
   'vacuum',
 ];
 
