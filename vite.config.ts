@@ -1,6 +1,8 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { execSync } from 'child_process';
+import { readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 
 import dotenv from 'dotenv';
 // `.env` holds the committed defaults; `.env.development.local` (gitignored) holds the local
@@ -108,6 +110,78 @@ function hakitEntityEqualityFastPath(): Plugin {
   };
 }
 
+interface IconSet {
+  icons: Record<string, object>;
+  aliases?: Record<string, { parent: string }>;
+}
+
+const USED_ICONS = 'virtual:used-icons';
+
+/** Icons Home Assistant names: the rooms' own and those of the house timeline. */
+const HA_ICONS = [
+  'air-conditioner',
+  'air-humidifier-off',
+  'battery-charging-low',
+  'battery-clock-outline',
+  'battery-sync-outline',
+  'beach',
+  'bed-clock',
+  'bed-king',
+  'bell-check',
+  'clock-alert-outline',
+  'cloud-alert',
+  'fire-alert',
+  'fridge-alert',
+  'lock-check',
+  'newspaper',
+  'pause-circle-outline',
+  'phone-log',
+  'pot-steam',
+  'restart',
+  'server',
+  'shield-home',
+  'shower-head',
+  'silverware',
+  'sofa',
+  'spray',
+  'stairs',
+  'toothbrush-electric',
+  'vacuum',
+];
+
+/**
+ * `virtual:used-icons` is the part of the installed Material Design Icons set whose names occur in `src`, plus `HA_ICONS`. Without it
+ * `@iconify/react` asks its public API for every icon on each page load. A name that is only known at runtime still
+ * goes to that API. Throws on a name the set does not have.
+ */
+function usedIcons(): Plugin {
+  return {
+    name: 'used-icons',
+    resolveId: id => (id === USED_ICONS ? `\0${USED_ICONS}` : null),
+    load(id) {
+      if (id !== `\0${USED_ICONS}`) return null;
+      const names = new Set(HA_ICONS);
+      for (const file of readdirSync('src', { recursive: true, encoding: 'utf8' })) {
+        if (!/\.tsx?$/.test(file) || file.includes('__tests__') || file.includes('.test.')) continue;
+        for (const [, name] of readFileSync(`src/${file}`, 'utf8').matchAll(/\bmdi:([a-z0-9]+(?:-[a-z0-9]+)*)/g)) names.add(name);
+      }
+      const mdi = JSON.parse(readFileSync(createRequire(import.meta.url).resolve('@iconify-json/mdi/icons.json'), 'utf8')) as IconSet;
+      const icons: IconSet['icons'] = {};
+      const aliases: NonNullable<IconSet['aliases']> = {};
+      const take = (name: string) => {
+        const alias = mdi.aliases?.[name];
+        if (mdi.icons[name]) icons[name] = mdi.icons[name];
+        else if (alias) {
+          aliases[name] = alias;
+          take(alias.parent);
+        } else throw new Error(`used-icons: mdi:${name} is not in @iconify-json/mdi`);
+      };
+      names.forEach(take);
+      return `export default ${JSON.stringify({ prefix: 'mdi', icons, aliases, width: 24, height: 24 })}`;
+    },
+  };
+}
+
 if (typeof VITE_FOLDER_NAME === 'undefined' || VITE_FOLDER_NAME === '') {
   console.error(
     'VITE_FOLDER_NAME environment variable is not set, update your .env file with a value naming your dashboard, eg "VITE_FOLDER_NAME=home-assistant-hakit-dashboard"'
@@ -118,7 +192,7 @@ if (typeof VITE_FOLDER_NAME === 'undefined' || VITE_FOLDER_NAME === '') {
 // https://vite.dev/config/
 export default defineConfig({
   base: `/local/${VITE_FOLDER_NAME}/`,
-  plugins: [hakitEnglishLocalesOnly(), hakitEntityEqualityFastPath(), react()],
+  plugins: [hakitEnglishLocalesOnly(), hakitEntityEqualityFastPath(), usedIcons(), react()],
   define: {
     __APP_BUILD_VERSION__: JSON.stringify(buildVersion),
   },
