@@ -1,5 +1,5 @@
 import { Icon } from '@iconify/react';
-import { isCookActive, isProbeLost } from '../../cook/model';
+import { isCookActive, isProbeCooking, isProbeLost } from '../../cook/model';
 import { useCookLive, useCookState } from '../../cook/useCook';
 import { formatHomeClock } from '../../energy/homeTime';
 import { useClock } from '../Coffee/useClock';
@@ -47,12 +47,16 @@ export default function CookStage({ onClose }: { onClose: () => void }) {
                     <CookChip icon='mdi:thermometer' tone='heat'>
                       Core {degrees(probe.core)}
                     </CookChip>
-                    <CookChip icon='mdi:flag-outline' tone='act'>
-                      Pull {degrees(probe.pull)}
-                    </CookChip>
-                    <CookChip icon='mdi:silverware-fork-knife' tone='ok'>
-                      Serve {degrees(probe.serve)}
-                    </CookChip>
+                    {isProbeCooking(state) && (
+                      <>
+                        <CookChip icon='mdi:flag-outline' tone='act'>
+                          Pull {degrees(probe.pull)}
+                        </CookChip>
+                        <CookChip icon='mdi:silverware-fork-knife' tone='ok'>
+                          Serve {degrees(probe.serve)}
+                        </CookChip>
+                      </>
+                    )}
                   </>
                 )}
                 {state.bath.phase !== 'off' && (
@@ -76,7 +80,9 @@ export default function CookStage({ onClose }: { onClose: () => void }) {
                       </strong>
                     </div>
                     <div className='cook-tile'>
-                      <span className='cook-label'>{probe.phase === 'resting' || probe.phase === 'carve' ? 'Peak' : 'Oven air'}</span>
+                      <span className='cook-label'>
+                        {probe.phase === 'resting' || probe.phase === 'carve' ? 'Peak' : probe.phase === 'reading' ? 'Handle' : 'Oven air'}
+                      </span>
                       <strong>{degrees(probe.phase === 'resting' || probe.phase === 'carve' ? probe.peak : probe.ambient)}</strong>
                     </div>
                   </div>

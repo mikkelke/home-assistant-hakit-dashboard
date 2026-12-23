@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { Icon } from '@iconify/react';
 import { sendCookCommand, type CookCommands, type CookOp } from '../../cook/command';
-import { COOK_PRESETS, type CookState, type PresetKey } from '../../cook/model';
+import { COOK_PRESETS, isProbeCooking, type CookState, type PresetKey } from '../../cook/model';
 import { useAnovaReachable } from '../../cook/useAnovaReachable';
 import { HoldButton } from '../Coffee/HoldButton';
 import { duration } from './view';
@@ -86,7 +86,8 @@ export function ProbeControls({ state }: { state: CookState }) {
   const [custom, setCustom] = useState(false);
   const [serve, setServe] = useState(probe.serve ?? 54);
   if (probe.phase === 'off') return null;
-  const selecting = probe.phase === 'tracking' || probe.phase === 'near';
+  const tracking = probe.phase === 'tracking' || probe.phase === 'near';
+  const selecting = tracking || probe.phase === 'reading';
   const presets = state.presets.length ? state.presets : COOK_PRESETS;
   const selected = probe.preset;
   const selectedServe = probe.serve ?? presets.find(preset => preset.key === selected)?.serve ?? null;
@@ -161,7 +162,7 @@ export function ProbeControls({ state }: { state: CookState }) {
           )}
         </>
       )}
-      {(selecting || probe.phase === 'pull') && (
+      {(tracking || probe.phase === 'pull') && (
         <button
           type='button'
           className={`cook-button ${probe.phase === 'pull' ? 'is-act' : ''}`}
@@ -199,7 +200,7 @@ export function BathControls({ state }: { state: CookState }) {
   const stop = beforeBag || bath.phase === 'cooking' || bath.phase === 'done' || bath.phase === 'interrupted';
   return (
     <div className='cook-bath-controls'>
-      {bath.phase === 'off' && state.probe.phase === 'off' && anovaReachable && (
+      {bath.phase === 'off' && !isProbeCooking(state) && anovaReachable && (
         <>
           <div className='cook-bath-start'>
             <span className='cook-label'>Bath target</span>

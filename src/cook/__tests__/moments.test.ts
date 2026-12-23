@@ -17,11 +17,16 @@ describe('the next cooking moment', () => {
       next_at: iso(55),
     });
     expect(nextCookMoment(cook, NOW)).toMatchObject({ kind: 'bath_done', label: 'Done', atMs: Date.parse(iso(55)), approximate: false });
-    expect(nextCookMoment(state({ probe_phase: 'tracking' }), NOW)).toMatchObject({ kind: 'pull', atMs: null, approximate: true });
+    expect(nextCookMoment(state({ probe_phase: 'tracking' }), NOW)).toMatchObject({
+      kind: 'pull',
+      label: 'No target',
+      atMs: null,
+      approximate: true,
+    });
   });
 
   it('does not turn near, stale, or expired predictions into Pull now', () => {
-    expect(nextCookMoment(state({ probe_phase: 'near', probe_eta: iso(3) }), NOW)).toMatchObject({
+    expect(nextCookMoment(state({ probe_phase: 'near', probe_pull: '50', probe_eta: iso(3) }), NOW)).toMatchObject({
       label: 'Pull',
       urgent: false,
       atMs: Date.parse(iso(3)),

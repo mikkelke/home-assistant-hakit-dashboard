@@ -3,7 +3,7 @@ import { useHass } from '@hakit/core';
 import { Icon } from '@iconify/react';
 import { isOnHome } from '../../coffee/state';
 import { useCoffeeState } from '../../coffee/useCoffeeState';
-import { isCookActive } from '../../cook/model';
+import { isCookActive, isProbeReading } from '../../cook/model';
 import { useCookState } from '../../cook/useCook';
 import { HOUSE_EVENTS_ENTITY } from '../../config/entities';
 import { useHomeDelivery } from '../../delivery/useHomeDelivery';
@@ -73,7 +73,11 @@ export function HouseTicker({
   const delivery = useHomeDelivery();
   const deliveryLive = delivery.active.length > 0;
   const deliveryQuiet = !deliveryLive && delivery.upcoming.length > 0;
-  const cookShown = cook != null && isCookActive(cook) && (viewer.name === 'Mikkel' || viewer.name === 'Rooftop') && onOpenCook != null;
+  const cookShown =
+    cook != null &&
+    (isCookActive(cook) || (isProbeReading(cook) && cook.probe.place != null)) &&
+    (viewer.name === 'Mikkel' || viewer.name === 'Rooftop') &&
+    onOpenCook != null;
   const coffeeShown = coffee != null && isOnHome(coffee.phase) && onOpenCoffee != null;
   const brewStartMs = coffeeShown ? (coffee.startedAtMs ?? coffee.firstBloomAtMs ?? 0) : null;
   const [shownSinceMs] = useState(() => Date.now());

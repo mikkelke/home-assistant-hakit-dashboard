@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Icon } from '@iconify/react';
-import { isProbeLost, type CookLive, type CookState } from '../../cook/model';
+import { isProbeCooking, isProbeLost, isProbeReading, type CookLive, type CookState } from '../../cook/model';
 import { cookMoments, cookProgress, type CookMoment } from '../../cook/moments';
 import { formatHomeClock } from '../../energy/homeTime';
 import { centred, cookCue, degrees, type CookTone } from './view';
@@ -39,7 +39,7 @@ export function ProbeChips({ state }: { state: CookState }) {
       <CookChip icon='mdi:thermometer' tone='heat'>
         {degrees(probe.core)}
       </CookChip>
-      <CookChip icon='mdi:stove'>Oven air {degrees(probe.ambient)}</CookChip>
+      {!isProbeReading(state) && <CookChip icon='mdi:stove'>Oven air {degrees(probe.ambient)}</CookChip>}
       {probe.inMeat && (
         <CookChip icon='mdi:check' tone='ok'>
           in meat
@@ -143,7 +143,7 @@ function CookingSteps({ state, nowMs }: { state: CookState; nowMs: number }) {
             (index === 3 && state.bath.phase === 'done') ||
             (index === 5 && state.bath.phase === 'chilled'),
         }))),
-    ...(state.probe.phase === 'off'
+    ...(!isProbeCooking(state)
       ? []
       : probeSteps.map(([label, icon], index) => ({
           label,
@@ -152,7 +152,7 @@ function CookingSteps({ state, nowMs }: { state: CookState; nowMs: number }) {
           urgent: (index === 1 && state.probe.phase === 'pull') || (index === 3 && state.probe.phase === 'carve'),
         }))),
   ];
-  if (state.probe.phase !== 'off' && state.probe.inMeat && state.probe.pull == null)
+  if (isProbeCooking(state) && state.probe.inMeat && state.probe.pull == null)
     steps.unshift({ label: 'No target', icon: 'mdi:target', status: 'alarm', urgent: true });
   if (state.nextKind === 'lost' || isProbeLost(state, nowMs))
     steps.unshift({ label: 'Probe lost', icon: 'mdi:bluetooth-off', status: 'alarm', urgent: true });

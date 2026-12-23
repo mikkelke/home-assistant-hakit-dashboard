@@ -88,12 +88,15 @@ describe('the Kitchen cooking card', () => {
     expect(document.querySelector('.cook-hero')).toBeNull();
     expect(document.querySelector('.cook-chart')).toBeNull();
   });
-  it.each(PROBE_PHASES.filter(phase => phase !== 'off'))('never offers bath start or target while probe is %s', phase => {
-    fixture.anova = 'off';
-    show(state('off', phase));
-    expect(button('Hold to start bath')).toBeUndefined();
-    expect(document.querySelector('[aria-label="Bath target"]')).toBeNull();
-  });
+  it.each(PROBE_PHASES.filter(phase => phase !== 'off' && phase !== 'reading'))(
+    'never offers bath start or target while probe is %s',
+    phase => {
+      fixture.anova = 'off';
+      show(state('off', phase));
+      expect(button('Hold to start bath')).toBeUndefined();
+      expect(document.querySelector('[aria-label="Bath target"]')).toBeNull();
+    }
+  );
   it('removes idle controls if Anova becomes unavailable while expanded', async () => {
     fixture.anova = 'off';
     show(state());
@@ -108,10 +111,16 @@ describe('the Kitchen cooking card', () => {
     expect(document.querySelector('.cook-card-body')).not.toBeNull();
     expect(document.querySelector('.cook-bath-lane')).not.toBeNull();
   });
-  it.each(PROBE_PHASES.filter(phase => phase !== 'off'))('opens the one probe lane in %s', phase => {
+  it.each(PROBE_PHASES.filter(phase => phase !== 'off' && phase !== 'reading'))('opens the one probe lane in %s', phase => {
     show(state('off', phase));
     expect(document.querySelectorAll('.cook-needle')).toHaveLength(1);
     expect(document.querySelectorAll('.cook-needle path')).toHaveLength(1);
+  });
+  it('shows a probe in the fridge as a closed Probe card with its place and temperature', () => {
+    show(state('off', 'reading', { probe_place: 'fridge', probe_core: '6.1' }));
+    expect(document.querySelector('.appliance-word')?.textContent).toBe('Fridge 6.1°');
+    expect(document.body.textContent).toContain('Probe');
+    expect(document.body.textContent).not.toContain('Pull');
   });
   it('shows an approximate pull time, and preserves it when near', () => {
     for (const phase of ['tracking', 'near']) {

@@ -3,8 +3,10 @@ import { fields, numberOf, oneOf, text, timeOf, usable, type Attributes, type Co
 export type CookEntity = CoffeeEntity;
 export const BATH_PHASES = ['off', 'heating', 'too_hot', 'ready', 'cooking', 'done', 'chilling', 'chilled', 'interrupted'] as const;
 export type BathPhase = (typeof BATH_PHASES)[number];
-export const PROBE_PHASES = ['off', 'tracking', 'near', 'pull', 'resting', 'carve'] as const;
+export const PROBE_PHASES = ['off', 'reading', 'tracking', 'near', 'pull', 'resting', 'carve'] as const;
 export type ProbePhase = (typeof PROBE_PHASES)[number];
+export const PROBE_PLACES = ['fridge', 'freezer'] as const;
+export type ProbePlace = (typeof PROBE_PLACES)[number];
 export const NEXT_KINDS = ['bath_ready', 'bag_in', 'bath_done', 'chill_done', 'pull', 'carve', 'low_water', 'lost'] as const;
 export type CookMomentKind = (typeof NEXT_KINDS)[number];
 export type PresetKey = 'beef' | 'lamb' | 'pork' | 'chicken' | 'duck' | 'fish' | 'chicken_thigh' | 'custom';
@@ -44,6 +46,7 @@ export interface CookBath {
 
 export interface CookProbe {
   phase: ProbePhase;
+  place: ProbePlace | null;
   preset: PresetKey | null;
   serve: number | null;
   pull: number | null;
@@ -120,6 +123,7 @@ export function parseCookState(entity: CookEntity): CookState | null {
     },
     probe: {
       phase: oneOf(a.probe_phase, PROBE_PHASES) ?? 'off',
+      place: oneOf(a.probe_place, PROBE_PLACES),
       preset: oneOf(a.probe_preset, presetKeys),
       serve: numberOf(a.probe_serve),
       pull: numberOf(a.probe_pull),
@@ -205,8 +209,13 @@ export function parseCookLog(entity: CookEntity): CookLog | null {
   };
 }
 
+export const isProbeReading = (state: CookState | null | undefined): boolean => state?.probe.phase === 'reading';
+
+export const isProbeCooking = (state: CookState | null | undefined): boolean =>
+  state != null && state.probe.phase !== 'off' && state.probe.phase !== 'reading';
+
 export const isCookActive = (state: CookState | null | undefined): boolean =>
-  state != null && (state.bath.phase !== 'off' || state.probe.phase !== 'off' || state.bath.lowWater);
+  state != null && (state.bath.phase !== 'off' || isProbeCooking(state) || state.bath.lowWater);
 
 export const isProbeLost = (state: CookState | null | undefined, nowMs: number): boolean =>
   state != null &&

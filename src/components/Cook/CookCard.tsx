@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Icon } from '@iconify/react';
-import { isCookActive, type CookLive, type CookState } from '../../cook/model';
+import { isCookActive, isProbeReading, type CookLive, type CookState } from '../../cook/model';
 import { cookProgress } from '../../cook/moments';
 import { useCookLive, useCookState } from '../../cook/useCook';
 import { useAnovaReachable } from '../../cook/useAnovaReachable';
@@ -21,7 +21,7 @@ export function CookCard({ onOpenStage }: { onOpenStage?: () => void }) {
   const nowMs = useNowMs();
   const viewer = useViewer();
   const anovaReachable = useAnovaReachable();
-  if (!state || (!isCookActive(state) && !anovaReachable)) return null;
+  if (!state || (!isCookActive(state) && !isProbeReading(state) && !anovaReachable)) return null;
   return (
     <ActiveCookCard
       key={isCookActive(state) ? 'active' : 'idle'}
@@ -48,6 +48,7 @@ function ActiveCookCard({
   onOpenStage?: () => void;
 }) {
   const idle = !isCookActive(state);
+  const reading = idle && isProbeReading(state);
   const [closed, setClosed] = useState(idle);
   const opener = tablet && !idle ? onOpenStage : undefined;
   const collapsed = !!opener || closed;
@@ -58,11 +59,11 @@ function ActiveCookCard({
       <ApplianceCard
         accentClassName={`appliance-accent-cook ${state.probe.phase === 'off' ? 'is-bath' : ''}`}
         glyphIcon={state.probe.phase === 'off' ? 'mdi:pot-steam-outline' : 'mdi:thermometer'}
-        title={idle ? 'Sous vide' : 'Cook'}
+        title={reading ? 'Probe' : idle ? 'Sous vide' : 'Cook'}
         collapsed={collapsed}
         onToggleCollapsed={() => (opener ? opener() : setClosed(value => !value))}
         opensScreen={!!opener}
-        stateWord={idle ? '' : `${cue.label} ${cue.value}`}
+        stateWord={reading && state.probe.place == null ? cue.value : idle && !reading ? '' : `${cue.label} ${cue.value}`}
         stateWordClass={cue.tone === 'alarm' || cue.tone === 'act' ? 'alert' : 'tint'}
         showCollapsedStrip={progress != null}
         progressPct={(progress ?? 0) * 100}

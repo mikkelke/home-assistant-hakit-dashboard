@@ -67,12 +67,15 @@ afterEach(() => {
 });
 
 describe('the cooking stage', () => {
-  it.each(PROBE_PHASES.filter(phase => phase !== 'off'))('never offers bath start or target while probe is %s', phase => {
-    fixture.anova = 'off';
-    show({ bath_phase: 'off', probe_phase: phase });
-    expect(document.querySelector('.cook-bath-start')).toBeNull();
-    expect(document.querySelector('[aria-label="Bath target"]')).toBeNull();
-  });
+  it.each(PROBE_PHASES.filter(phase => phase !== 'off' && phase !== 'reading'))(
+    'never offers bath start or target while probe is %s',
+    phase => {
+      fixture.anova = 'off';
+      show({ bath_phase: 'off', probe_phase: phase });
+      expect(document.querySelector('.cook-bath-start')).toBeNull();
+      expect(document.querySelector('[aria-label="Bath target"]')).toBeNull();
+    }
+  );
   it.each(['unavailable', 'unknown', undefined])('does not offer idle bath start when Anova is %s', anova => {
     fixture.anova = anova;
     show({ bath_phase: 'off', probe_phase: 'off' });

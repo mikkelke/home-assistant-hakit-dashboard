@@ -45,6 +45,15 @@ describe('the cooking chip audience', () => {
     world.isAdmin = true;
     expect(render()).toBe('');
   });
+  it('shows where a probe measures, and nothing when the place is unknown', () => {
+    const reading = (attributes: Record<string, string>) =>
+      parseCookState({ state: 'off', attributes: { probe_phase: 'reading', probe_core: '6.1', ...attributes } });
+    world.cook = reading({ probe_place: 'fridge' });
+    expect(render()).toContain('aria-label="Probe, Fridge 6.1°"');
+    expect(render()).not.toContain('Pull');
+    world.cook = reading({});
+    expect(render()).toBe('');
+  });
   it('disappears when both lanes are off and leads coffee while active', () => {
     world.coffee = true;
     const markup = render();

@@ -1,4 +1,4 @@
-import { isCookActive, isProbeLost, type CookLive, type CookMomentKind, type CookState } from './model';
+import { isCookActive, isProbeCooking, isProbeLost, type CookLive, type CookMomentKind, type CookState } from './model';
 
 export interface CookMoment {
   kind: CookMomentKind;
@@ -48,7 +48,12 @@ function probeMoment(state: CookState, nowMs: number): CookMoment | null {
   switch (probe.phase) {
     case 'tracking':
     case 'near':
-      return moment('pull', 'Pull', predictionAtMs(probe.etaMs, nowMs, probe.staleSinceMs != null), true);
+      return moment(
+        'pull',
+        probe.pull == null ? 'No target' : 'Pull',
+        predictionAtMs(probe.etaMs, nowMs, probe.staleSinceMs != null),
+        true
+      );
     case 'pull':
       return moment('pull', 'Pull now', probe.etaMs, false, true);
     case 'resting':
@@ -109,7 +114,7 @@ export function cookMoments(state: CookState | null | undefined, nowMs = Date.no
       result.push({ ...moment('chill_done', 'Fridge', bath.chillUntilMs), status: 'current' });
     }
   }
-  if (probe.phase !== 'off') {
+  if (isProbeCooking(state)) {
     const resting = probe.phase === 'resting' || probe.phase === 'carve';
     result.push(
       {

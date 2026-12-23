@@ -67,6 +67,7 @@ describe('cook string contract', () => {
     });
     expect(state?.probe).toEqual({
       phase: 'resting',
+      place: null,
       preset: 'duck',
       serve: 54,
       pull: 51,
@@ -105,6 +106,12 @@ describe('cook string contract', () => {
     expect(state?.presets).toEqual([]);
     expect(isCookActive(state)).toBe(false);
     expect(isCookActive(parseCookState({ state: 'off', attributes: { bath_low_water: '1' } }))).toBe(true);
+  });
+
+  it('reads a probe that only measures as no cook', () => {
+    const state = parseCookState({ state: 'off', attributes: { probe_phase: 'reading', probe_place: 'fridge', probe_core: '6.1' } });
+    expect(state?.probe).toMatchObject({ phase: 'reading', place: 'fridge', core: 6.1 });
+    expect(isCookActive(state)).toBe(false);
   });
 
   it('keeps CSV gaps in place, including the first and last samples', () => {

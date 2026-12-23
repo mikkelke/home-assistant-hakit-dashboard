@@ -1,8 +1,9 @@
-import type { CookState } from '../../cook/model';
-import { isProbeLost } from '../../cook/model';
+import type { CookState, ProbePlace } from '../../cook/model';
+import { isCookActive, isProbeCooking, isProbeLost, isProbeReading } from '../../cook/model';
 import { nextCookMoment } from '../../cook/moments';
 import { formatHomeClock } from '../../energy/homeTime';
 
+export const PLACE_LABELS: Record<ProbePlace, string> = { fridge: 'Fridge', freezer: 'Freezer' };
 export type CookTone = 'heat' | 'sky' | 'act' | 'alarm' | 'ok';
 export const degrees = (value: number | null) => (value == null ? '—' : `${value.toFixed(1)}°`);
 export const duration = (minutes: number) => `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
@@ -19,6 +20,13 @@ export function centred(state: CookState): boolean {
 export function cookCue(state: CookState, nowMs: number): { label: string; value: string; detail: string; tone: CookTone } {
   const { bath, probe } = state;
   const moment = nextCookMoment(state, nowMs);
+  if (isProbeReading(state) && !isCookActive(state))
+    return {
+      label: probe.place ? PLACE_LABELS[probe.place] : 'Probe',
+      value: degrees(probe.core),
+      detail: probe.staleSinceMs != null ? 'Reading stalled · waiting for the probe' : 'Not cooking · no target set',
+      tone: 'sky',
+    };
   if (bath.lowWater || moment?.kind === 'low_water')
     return {
       label: 'Low water',
@@ -48,6 +56,13 @@ export function cookCue(state: CookState, nowMs: number): { label: string; value
       tone: 'act',
     };
   const kind = moment?.kind;
+  if (kind === 'pull' && probe.phase !== 'pull' && probe.pull == null)
+    return {
+      label: 'No target',
+      value: degrees(probe.core),
+      detail: probe.staleSinceMs != null ? 'Reading stalled · waiting for the probe' : 'No pull alarm until a target is set',
+      tone: 'heat',
+    };
   const label =
     kind === 'pull'
       ? 'Pull'
@@ -83,7 +98,7 @@ export function cookCue(state: CookState, nowMs: number): { label: string; value
     };
   if (kind === 'bath_ready') detail = `Bath ${degrees(bath.temp)} → ${degrees(bath.target)}`;
   if (kind === 'bag_in') detail = `Bath at ${degrees(bath.temp)}`;
-  if (!moment && probe.phase !== 'off')
+  if (!moment && isProbeCooking(state))
     return {
       label: 'Pull',
       value: '—',
