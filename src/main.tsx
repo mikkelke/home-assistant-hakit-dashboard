@@ -13,7 +13,15 @@ addIcon(OVEN_ICON, OVEN_ICON_DATA);
 
 startUpdateCheck();
 
-createRoot(document.getElementById('root')!).render(
+const root = createRoot(document.getElementById('root')!);
+
+// Inside Home Assistant the subscriptions sit on the parent page's connection, which outlives this frame. Without the
+// unmount every reload leaves a dead dashboard behind that still handles each state change.
+window.addEventListener('pagehide', event => {
+  if (!event.persisted) root.unmount();
+});
+
+root.render(
   <StrictMode>
     <App />
   </StrictMode>
