@@ -122,6 +122,11 @@ describe('the Kitchen cooking card', () => {
     expect(document.body.textContent).toContain('Probe');
     expect(document.body.textContent).not.toContain('Pull');
   });
+  it('keeps the sous vide look while the probe only measures', () => {
+    show(state('cooking', 'reading', { probe_place: 'fridge', probe_core: '6.1' }));
+    expect(document.querySelector('.appliance-accent-cook.is-bath')).not.toBeNull();
+    expect(document.body.innerHTML).not.toContain('pull and serve targets');
+  });
   it('shows an approximate pull time, and preserves it when near', () => {
     for (const phase of ['tracking', 'near']) {
       show(state('off', phase, { probe_eta: '2026-11-08T18:05:00+01:00' }));

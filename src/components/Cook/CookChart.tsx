@@ -1,5 +1,5 @@
 import { useId, useRef } from 'react';
-import type { CookLive, CookState } from '../../cook/model';
+import { isProbeCooking, type CookLive, type CookState } from '../../cook/model';
 import { formatHomeClock } from '../../energy/homeTime';
 import { areaPath, lastValidS, linePath, series, valueAt } from '../Coffee/chart';
 import { useElementSize } from '../Coffee/useElementSize';
@@ -24,7 +24,7 @@ export function CookChart({
   const bottom = height - (mini ? 18 : 28);
   const top = 22;
   const bath = state.bath.phase !== 'off' ? series(live?.bath, live?.stepS ?? 30) : null;
-  const core = state.probe.phase !== 'off' ? series(live?.core, live?.stepS ?? 30) : null;
+  const core = isProbeCooking(state) ? series(live?.core, live?.stepS ?? 30) : null;
   const coreEnd = lastValidS(core);
   const bathEnd = lastValidS(bath);
   const latest = Math.max(coreEnd ?? 0, bathEnd ?? 0);
@@ -45,8 +45,8 @@ export function CookChart({
   const values = [
     ...(bath?.values ?? []),
     ...(core?.values ?? []),
-    state.probe.phase !== 'off' ? state.probe.serve : null,
-    state.probe.phase !== 'off' ? state.probe.pull : null,
+    isProbeCooking(state) ? state.probe.serve : null,
+    isProbeCooking(state) ? state.probe.pull : null,
     state.bath.phase !== 'off' ? state.bath.target : null,
   ].filter((value): value is number => value != null);
   const yMin = Math.floor(Math.min(15, ...values) / 10) * 10;
@@ -59,7 +59,7 @@ export function CookChart({
   const bathValue = bathEnd == null ? null : valueAt(bath, bathEnd);
   const hasData = coreEnd != null || bathEnd != null;
   const mark = live?.pullMark != null ? live.pullMark * live.stepS : null;
-  const label = `${state.probe.phase !== 'off' ? 'Core temperature and pull and serve targets' : 'Bath temperature'} over time${fresh ? '' : ', probe readings stalled'}`;
+  const label = `${isProbeCooking(state) ? 'Core temperature and pull and serve targets' : 'Bath temperature'} over time${fresh ? '' : ', probe readings stalled'}`;
   return (
     <div ref={box} className={`cook-chart ${mini ? 'is-mini' : ''}`}>
       <svg viewBox={`0 0 ${width} ${height}`} role='img' aria-label={label}>
@@ -80,7 +80,7 @@ export function CookChart({
                 </text>
               </g>
             ))}
-        {state.probe.phase !== 'off' &&
+        {isProbeCooking(state) &&
           (
             [
               ['pull', state.probe.pull],

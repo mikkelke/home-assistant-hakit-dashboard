@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Icon } from '@iconify/react';
-import { isCookActive, isProbeReading, type CookLive, type CookState } from '../../cook/model';
+import { isCookActive, isProbeCooking, isProbeReading, type CookLive, type CookState } from '../../cook/model';
 import { cookProgress } from '../../cook/moments';
 import { useCookLive, useCookState } from '../../cook/useCook';
 import { useAnovaReachable } from '../../cook/useAnovaReachable';
@@ -51,14 +51,15 @@ function ActiveCookCard({
   const reading = idle && isProbeReading(state);
   const [closed, setClosed] = useState(idle);
   const opener = tablet && !idle ? onOpenStage : undefined;
+  const bathOnly = !reading && !isProbeCooking(state);
   const collapsed = !!opener || closed;
   const cue = cookCue(state, nowMs);
   const progress = cookProgress(state, live, nowMs);
   return (
     <div className={`cook-card ${cue.tone === 'alarm' ? 'is-alarm' : ''}`}>
       <ApplianceCard
-        accentClassName={`appliance-accent-cook ${state.probe.phase === 'off' ? 'is-bath' : ''}`}
-        glyphIcon={state.probe.phase === 'off' ? 'mdi:pot-steam-outline' : 'mdi:thermometer'}
+        accentClassName={`appliance-accent-cook ${bathOnly ? 'is-bath' : ''}`}
+        glyphIcon={bathOnly ? 'mdi:pot-steam-outline' : 'mdi:thermometer'}
         title={reading ? 'Probe' : idle ? 'Sous vide' : 'Cook'}
         collapsed={collapsed}
         onToggleCollapsed={() => (opener ? opener() : setClosed(value => !value))}
