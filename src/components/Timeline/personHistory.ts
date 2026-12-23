@@ -11,17 +11,38 @@ type History = Record<string, (RawHistoryEntry & { a?: Record<string, unknown> }
 const entry = 'sensor.door_entry';
 const minute = 60000;
 const maxInterruptionMs = 30_000;
+const maxOutageMs = 15 * minute;
 const week = 7 * 24 * 60 * minute;
 
 function changes(rows: HistoryPoint[]) {
   return rows.filter((p, i) => !i || p.state !== rows[i - 1].state);
 }
 
+/** Phone changes without the ones a network outage made up. After an outage an absent phone can read home for
+ * minutes, but one that was away before and is away again behind a closed door never came back. */
+function phoneChanges(rows: HistoryPoint[], door: HistoryPoint[]) {
+  const all = changes(rows);
+  const out: HistoryPoint[] = [];
+  for (let i = 0; i < all.length; i++) {
+    const p = all[i];
+    if (['unknown', 'unavailable'].includes(p.state) && out.at(-1)?.state === 'not_home') {
+      const end = all.map(q => q.state === 'not_home' && q.ts > p.ts && q.ts <= p.ts + maxOutageMs).lastIndexOf(true);
+      const closed = door.filter(d => d.ts <= p.ts).at(-1)?.state === 'off' && !door.some(d => d.ts > p.ts && d.ts <= all[end]?.ts);
+      if (end >= 0 && closed) {
+        i = end;
+        continue;
+      }
+    }
+    out.push(p);
+  }
+  return out;
+}
+
 export function personHistory(raw: History, member: HouseholdMember, now: number, home?: Record<string, unknown>) {
   const door = changes(toPoints(raw[APARTMENT_DOOR_OPEN_ENTITY]));
   const restarts = toPoints(raw[entry]).filter(p => ['none', 'unavailable'].includes(p.state));
   const labels = toAttributePoints(raw[entry]);
-  const phone = changes(toPoints(raw[member.personEntityId]));
+  const phone = phoneChanges(toPoints(raw[member.personEntityId]), door);
   const moves = phone.map((p, i): Passage => {
     const direction = p.state === 'home' ? 'entered' : p.state === 'not_home' ? 'left' : 'unknown';
     const prev = phone[i - 1]?.state;
@@ -179,9 +200,8 @@ export async function readPersonHistory(
     significant_changes_only: false,
   });
 
-  const doorAt = toPoints(raw[APARTMENT_DOOR_OPEN_ENTITY])
-    .filter(p => p.state === 'on')
-    .at(-1)?.ts;
+  const door = changes(toPoints(raw[APARTMENT_DOOR_OPEN_ENTITY]));
+  const doorAt = door.filter(p => p.state === 'on').at(-1)?.ts;
   return members.map(member => {
     const phone = toPoints(raw[member.personEntityId]);
     return {
@@ -189,7 +209,7 @@ export async function readPersonHistory(
       gpsId: member.gpsEntityId,
       doorAt: doorAt ?? 0,
       roomId: `sensor.${member.key}_ble_room`,
-      lastSignal: changes(phone).at(-1),
+      lastSignal: phoneChanges(phone, door).at(-1),
       recordedAt: phone.at(-1)?.ts ?? 0,
     };
   });

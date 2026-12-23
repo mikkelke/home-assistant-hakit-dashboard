@@ -23,6 +23,30 @@ describe('personal timeline', () => {
     const { passages } = personHistory(data, who, now);
     expect(passages.at(-1)).toMatchObject({ openedAt: at(0), closedAt: at(3), wifiAt: at(300), confirmedAt: at(300), status: 'confirmed' });
   });
+  describe('after a network outage while away', () => {
+    const outage = [point(300, 'not_home'), point(1000, 'unknown'), point(1111, 'not_home'), point(1136, 'home'), point(1616, 'not_home')];
+    const phone = [point(-100, 'home'), ...outage];
+    const read = (rows: ReturnType<typeof point>[], doors = data[door]) =>
+      readPersonHistory(
+        { sendMessagePromise: vi.fn().mockResolvedValue({ ...data, [door]: doors, [who.personEntityId]: rows }) } as unknown as Connection,
+        [who],
+        now
+      );
+    it('ignores a short false return behind a closed door', async () => {
+      const [person] = await read(phone);
+      expect(person.passages.at(-1)).toMatchObject({ openedAt: at(0), status: 'confirmed' });
+      expect(person.lastSignal).toEqual({ ts: at(300), state: 'not_home' });
+    });
+    it('keeps the return while it lasts', async () => {
+      const [person] = await read(phone.slice(0, -1));
+      expect(person.lastSignal).toEqual({ ts: at(1136), state: 'home' });
+    });
+    it('keeps the return when the door opened', async () => {
+      const [person] = await read(phone, [...data[door], point(1130, 'on'), point(1135, 'off')]);
+      expect(person.lastSignal).toEqual({ ts: at(1616), state: 'not_home' });
+      expect(person.passages.some(p => p.openedAt === at(1000))).toBe(true);
+    });
+  });
   it('waits for the actual opening even if Wi-Fi arrived first', () => {
     const { passages } = personHistory(
       { ...data, 'sensor.door_entry': [label(0, 'entered')], [who.personEntityId]: [point(-100, 'not_home'), point(-12, 'home')] },
@@ -70,7 +94,8 @@ describe('personal timeline', () => {
   it.each([
     [0.459, 'not_home', false, true],
     [13.419, 'not_home', false, true],
-    [31, 'not_home', false, false],
+    [31, 'not_home', false, true],
+    [901, 'not_home', false, false],
     [0.459, 'home', false, false],
     [1, 'not_home', true, false],
   ] as const)('checks a %ss gap ending in %s with door activity %s', (gap, state, opened, continuous) => {
