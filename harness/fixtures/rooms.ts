@@ -52,12 +52,12 @@ export const ROOMS: readonly Room[] = [
     occupied: true,
     blind: true,
   },
-  { id: 'kitchen', name: 'Kitchen', icon: 'mdi:countertop', key: 'kitchen', tempC: 22.6, rh: 49, floorC: 23.0, occupied: true },
+  { id: 'kitchen', name: 'Kitchen', icon: 'mdi:chef-hat', key: 'kitchen', tempC: 22.6, rh: 49, floorC: 23.0, occupied: true },
   { id: 'hallway', name: 'Hallway', icon: 'mdi:door', key: 'hallway', tempC: 20.9, rh: 44, floorC: 21.6 },
   {
     id: 'office',
     name: 'Claudias Room',
-    icon: 'mdi:desk',
+    icon: 'mdi:bed-king',
     key: 'claudias_room',
     tempC: 21.2,
     rh: 46,
@@ -67,7 +67,7 @@ export const ROOMS: readonly Room[] = [
   {
     id: 'kristines_room',
     name: 'Kristines Room',
-    icon: 'mdi:flower',
+    icon: 'mdi:bed-king',
     key: 'kristines_room',
     tempC: 21.9,
     rh: 48,
@@ -84,7 +84,7 @@ export const ROOMS: readonly Room[] = [
     floorC: 24.0,
     thermostat: 'guest_bathroom',
   },
-  { id: 'rooftop', name: 'Rooftop', icon: 'mdi:terrace', key: 'rooftop', tempC: 11.4, rh: 82 },
+  { id: 'rooftop', name: 'Rooftop', icon: 'mdi:beach', key: 'rooftop', tempC: 11.4, rh: 82 },
 ];
 
 const COMFORT = (tempC: number) => (tempC >= 24 ? 'warm' : tempC >= 20.5 ? 'comfortable' : tempC >= 18.5 ? 'cool' : 'cold');

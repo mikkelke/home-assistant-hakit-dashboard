@@ -14,6 +14,7 @@
     "prettier": "prettier --write .",
     "sync": "npx tsx scripts/sync-types.ts",
     "prebuild": "npm run prettier",
+    "predeploy": "playwright test -c harness/playwright.config.ts --project=phone performance",
     "deploy": "npx tsx scripts/deploy.ts",
     "zip": "npx tsx scripts/zip-backup.ts",
     "test": "vitest run",

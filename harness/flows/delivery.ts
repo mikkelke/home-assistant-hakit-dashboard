@@ -31,14 +31,19 @@ const sheetFlows: Flow[] = SCENARIOS.map(([delivery, name]) => ({
   },
 }));
 
-const audienceFlows: Flow[] = (['resident', 'tablet'] as const).map(viewer => ({
+const audienceFlows: Flow[] = (
+  [
+    ['resident', 1],
+    ['tablet', 0],
+  ] as const
+).map(([viewer, expected]) => ({
   name: `home with delivery busy as ${viewer}`,
   house: { viewer, delivery: 'busy' },
   ready: GRID,
   run: async shots => {
     await shots.settle();
     const chips = await shots.page.locator(CHIP).count();
-    if (chips !== 0) throw new Error(`${viewer} sees ${chips} delivery chips`);
+    if (chips !== expected) throw new Error(`${viewer} sees ${chips} delivery chips`);
     await shots.shot(`home-delivery-${viewer}`);
   },
 }));
