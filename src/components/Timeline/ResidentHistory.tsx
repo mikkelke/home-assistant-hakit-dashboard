@@ -7,7 +7,7 @@ import { APARTMENT_DOOR_OPEN_ENTITY } from '../../config/entities';
 import { PersonTimeline } from './PersonTimeline';
 import { readPersonHistory } from './personHistory';
 import { isFar } from './gps';
-import { PresenceContext, currentPresence } from './presence';
+import { PresenceContext, currentPresence, liveResident } from './presence';
 
 type Snapshot = { people: Awaited<ReturnType<typeof readPersonHistory>>; at: number };
 
@@ -98,7 +98,8 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
     if (viewing) request.current(0);
   }, [viewing]);
   const offline = !connection || failed;
-  const people = (snapshot?.people ?? []).map(person => ({
+  const residents = snapshot?.people ?? members.map(m => liveResident(m, entities[m.personEntityId], entities[APARTMENT_DOOR_OPEN_ENTITY]));
+  const people = residents.map(person => ({
     ...person,
     current: offline
       ? ('uncertain' as const)

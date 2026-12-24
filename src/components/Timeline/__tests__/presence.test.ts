@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { currentPresence } from '../presence';
+import { HOUSEHOLD } from '../../../home/household';
+import { currentPresence, liveResident } from '../presence';
 import type { HassEntity } from '../../../types';
 
 const now = Date.parse('2026-03-26T14:00:00Z');
@@ -93,4 +94,19 @@ it('holds the status behind a closed door, but not for ever', () => {
   expect(currentPresence({ ...silent, lastSignal: { ts: now - 60000, state: 'home' } }, entity('home'), now, entity('Landing'))).toBe(
     'uncertain'
   );
+});
+
+it.each([
+  ['not_home', 3 * 3600, 2 * 3600, 'unknown', 'away'],
+  ['not_home', 600, 660, 'unknown', 'away'],
+  ['not_home', 600, 7200, 'unknown', 'away'],
+  ['not_home', 60, 90, 'unknown', 'uncertain'],
+  ['not_home', 7200, 7300, 'unavailable', 'uncertain'],
+  ['home', 7200, 7300, 'unknown', 'home'],
+  ['home', 60, 90, 'Kitchen', 'home'],
+  ['unavailable', 7200, 7300, 'unknown', 'uncertain'],
+])('reads %s for %i s from live states before history loads', (state, changed, door, heard, expected) => {
+  const live = { ...entity(state), last_changed: ago(changed) };
+  const resident = liveResident(HOUSEHOLD[2], live, { ...entity('off'), last_changed: ago(door) });
+  expect(currentPresence(resident, live, now, { ...room, state: heard })).toBe(expected);
 });
