@@ -14,6 +14,8 @@ const maxInterruptionMs = 30_000;
 const maxOutageMs = 15 * minute;
 const week = 7 * 24 * 60 * minute;
 
+export const roomSensor = (member: HouseholdMember) => `sensor.${member.key}_ble_room`;
+
 function changes(rows: HistoryPoint[]) {
   return rows.filter((p, i) => !i || p.state !== rows[i - 1].state);
 }
@@ -208,7 +210,7 @@ export async function readPersonHistory(
       ...personHistory(raw, member, now, home),
       gpsId: member.gpsEntityId,
       doorAt: doorAt ?? 0,
-      roomId: `sensor.${member.key}_ble_room`,
+      roomId: roomSensor(member),
       lastSignal: phoneChanges(phone, door).at(-1),
       recordedAt: phone.at(-1)?.ts ?? 0,
     };

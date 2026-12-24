@@ -2,7 +2,8 @@ import { CLOCK_TICK_MS } from '../../hooks/useNowMs';
 import { createContext } from 'react';
 import type { Connection } from 'home-assistant-js-websocket';
 import type { HassEntity } from '../../types';
-import type { readPersonHistory } from './personHistory';
+import type { HouseholdMember } from '../../home/household';
+import { roomSensor, type readPersonHistory } from './personHistory';
 
 type Person = Awaited<ReturnType<typeof readPersonHistory>>[number];
 export type Presence = 'home' | 'away' | 'uncertain';
@@ -40,6 +41,25 @@ export function currentPresence(person: Person, live: HassEntity | undefined, at
     if (latest.direction === 'left' && live.state === 'not_home') return 'away';
   }
   return 'uncertain';
+}
+
+/** A resident read from live states alone, for the seconds before their history has loaded. */
+export function liveResident(member: HouseholdMember, live: HassEntity | undefined, door: HassEntity | undefined): Person {
+  const ts = Date.parse(live?.last_changed ?? '') || 0;
+  const direction = live?.state === 'home' ? 'entered' : live?.state === 'not_home' ? 'left' : 'unknown';
+  return {
+    id: member.personEntityId,
+    name: member.name,
+    passages: [{ openedAt: ts, confirmedAt: null, direction, status: 'uncertain', source: 'baseline' }],
+    diagnostics: [],
+    checks: new Map(),
+    gpsId: member.gpsEntityId,
+    roomId: roomSensor(member),
+    // Live states cannot tell a phone lost indoors from an outage while away, so the closed door proves nothing here.
+    doorAt: Math.max(ts, Date.parse(door?.last_changed ?? '') || 0),
+    lastSignal: live && { ts, state: live.state },
+    recordedAt: ts,
+  };
 }
 
 export const PresenceContext = createContext<{
