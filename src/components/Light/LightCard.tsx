@@ -3,6 +3,7 @@ import { Icon } from '@iconify/react';
 import type { HassEntities, CallServiceFunction } from '../../types';
 import { attrNum, attrStringArray, attrStr } from '../../types';
 import { useLocalStorageBoolean, useModalBackButton, useSwipeToClose, useTouchScrollSlopGuard } from '../../hooks';
+import { DragStrip } from '../DragStrip';
 import './LightCard.css';
 import { ROOM_LIGHTS, ROOM_LIGHT_MANUAL_OVERRIDE, ROOM_LIGHT_MANUAL_OVERRIDE_TIMEOUT_HOURS } from '../../config/lights';
 
@@ -77,8 +78,6 @@ export function LightCard({ areaName, entities, callService }: LightCardProps) {
   const areaKey = areaName.toLowerCase().replace(/\s+/g, '_');
   const [collapsed, setCollapsed] = useLocalStorageBoolean(`lightcard-collapsed-${areaKey}`, true);
   const [sliderValues, setSliderValues] = useState<Record<string, number>>({});
-  // "Finger is on this light's strip" - suppresses the entity->slider sync while dragging.
-  const [dragging, setDragging] = useState<Record<string, boolean>>({});
   // Bumped to re-run the slider sync once a recent-commit window has passed (see the sync effect below).
   const [syncTick, setSyncTick] = useState(0);
   const [colorPickerLightId, setColorPickerLightId] = useState<string | null>(null);
@@ -408,55 +407,53 @@ export function LightCard({ areaName, entities, callService }: LightCardProps) {
     });
   }, [entities, availableLights, optimisticStates]);
 
-  // Sync slider values with entity brightness when not actively dragging
+  // Sync slider values with entity brightness
   // But keep local value for a short time after commit to prevent UI flicker
   useEffect(() => {
     let recheckInMs = 0;
     availableLights.forEach(lightId => {
-      if (!dragging[lightId]) {
-        const entity = entities[lightId];
-        const entityBrightness =
-          entity?.state === 'on'
-            ? attrNum(entity?.attributes?.brightness, 255) > 0
-              ? Math.round((attrNum(entity.attributes.brightness, 255) / 255) * 100)
-              : 100
-            : 0;
+      const entity = entities[lightId];
+      const entityBrightness =
+        entity?.state === 'on'
+          ? attrNum(entity?.attributes?.brightness, 255) > 0
+            ? Math.round((attrNum(entity.attributes.brightness, 255) / 255) * 100)
+            : 100
+          : 0;
 
-        const lastCommitted = lastCommittedRef.current[lightId];
-        const timeSinceCommit = lastCommitted ? Date.now() - lastCommitted.timestamp : Infinity;
-        const currentSliderValue = sliderValues[lightId];
+      const lastCommitted = lastCommittedRef.current[lightId];
+      const timeSinceCommit = lastCommitted ? Date.now() - lastCommitted.timestamp : Infinity;
+      const currentSliderValue = sliderValues[lightId];
 
-        // Don't sync if we have a recent commit (within 2 seconds)
-        // This prevents the UI from jumping back to old values
-        if (lastCommitted && timeSinceCommit < 2000) {
-          // Only sync if entity matches what we committed (within 2% tolerance)
-          const matchesCommitted = Math.abs(entityBrightness - lastCommitted.value) <= 2;
-          if (matchesCommitted) {
-            // Entity confirmed our change - clear the ref
-            delete lastCommittedRef.current[lightId];
-            // Update slider if needed (should already match, but ensure consistency)
-            if (currentSliderValue !== entityBrightness) {
-              setSliderValues(prev => ({ ...prev, [lightId]: entityBrightness }));
-            }
+      // Don't sync if we have a recent commit (within 2 seconds)
+      // This prevents the UI from jumping back to old values
+      if (lastCommitted && timeSinceCommit < 2000) {
+        // Only sync if entity matches what we committed (within 2% tolerance)
+        const matchesCommitted = Math.abs(entityBrightness - lastCommitted.value) <= 2;
+        if (matchesCommitted) {
+          // Entity confirmed our change - clear the ref
+          delete lastCommittedRef.current[lightId];
+          // Update slider if needed (should already match, but ensure consistency)
+          if (currentSliderValue !== entityBrightness) {
+            setSliderValues(prev => ({ ...prev, [lightId]: entityBrightness }));
           }
-          // Otherwise, keep our committed value - don't sync yet, but look again when the window is over: nothing else
-          // re-renders this card just because time passed, and the light may have settled somewhere else (a clamp, a refused command).
-          else recheckInMs = Math.max(recheckInMs, 2000 - timeSinceCommit + 50);
-          return;
         }
+        // Otherwise, keep our committed value - don't sync yet, but look again when the window is over: nothing else
+        // re-renders this card just because time passed, and the light may have settled somewhere else (a clamp, a refused command).
+        else recheckInMs = Math.max(recheckInMs, 2000 - timeSinceCommit + 50);
+        return;
+      }
 
-        // No recent commit or commit is old - safe to sync
-        // Only update if slider value differs from entity (avoid unnecessary updates)
-        if (currentSliderValue !== entityBrightness) {
-          setSliderValues(prev => ({ ...prev, [lightId]: entityBrightness }));
-        }
+      // No recent commit or commit is old - safe to sync
+      // Only update if slider value differs from entity (avoid unnecessary updates)
+      if (currentSliderValue !== entityBrightness) {
+        setSliderValues(prev => ({ ...prev, [lightId]: entityBrightness }));
       }
     });
     if (recheckInMs > 0) {
       const id = window.setTimeout(() => setSyncTick(tick => tick + 1), recheckInMs);
       return () => window.clearTimeout(id);
     }
-  }, [entities, availableLights, dragging, sliderValues, syncTick]);
+  }, [entities, availableLights, sliderValues, syncTick]);
 
   if (availableLights.length === 0) return null;
 
@@ -570,52 +567,14 @@ export function LightCard({ areaName, entities, callService }: LightCardProps) {
                 </button>
 
                 {supportsBrightness ? (
-                  <>
-                    <div className='light-strip'>
-                      <div
-                        className='light-strip-fill'
-                        style={{
-                          transform: `scaleX(${value / 100})`,
-                          background: `linear-gradient(90deg, ${darken(color, 0.45)}, ${color})`,
-                        }}
-                      />
-                      <input
-                        type='range'
-                        min='0'
-                        max='100'
-                        value={value}
-                        aria-label={`${getLightName(lightId)} brightness`}
-                        onChange={e => {
-                          const val = parseInt(e.target.value);
-                          setSliderValues(prev => ({ ...prev, [lightId]: val }));
-                          setDragging(prev => ({ ...prev, [lightId]: true }));
-                        }}
-                        onMouseUp={() => {
-                          const val = sliderValues[lightId] ?? brightness;
-                          handleBrightnessCommit(lightId, val);
-                          setDragging(prev => ({ ...prev, [lightId]: false }));
-                        }}
-                        onTouchStart={e => {
-                          // Stop propagation to prevent parent swipe handlers from interfering
-                          // Don't preventDefault - we need native slider dragging in HA app WebView
-                          e.stopPropagation();
-                        }}
-                        onTouchMove={e => {
-                          // Stop propagation to prevent parent swipe handlers from interfering
-                          // Don't preventDefault - we need native slider dragging in HA app WebView
-                          e.stopPropagation();
-                        }}
-                        onTouchEnd={e => {
-                          e.stopPropagation();
-                          const val = sliderValues[lightId] ?? brightness;
-                          handleBrightnessCommit(lightId, val);
-                          setDragging(prev => ({ ...prev, [lightId]: false }));
-                        }}
-                        className='light-strip-input'
-                      />
-                    </div>
-                    <span className='light-value'>{value > 0 ? `${value}%` : 'off'}</span>
-                  </>
+                  <DragStrip
+                    value={value}
+                    label={`${getLightName(lightId)} brightness`}
+                    fill={`linear-gradient(90deg, ${darken(color, 0.45)}, ${color})`}
+                    zeroLabel='off'
+                    holdTouch
+                    onCommit={next => handleBrightnessCommit(lightId, next)}
+                  />
                 ) : (
                   <span className='light-value'>{isOn ? 'on' : 'off'}</span>
                 )}

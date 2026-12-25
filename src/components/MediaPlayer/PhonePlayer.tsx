@@ -5,7 +5,7 @@ import { faceOf, NO_RADIOS, playsRadio } from '../../music/nowPlaying';
 import { useRadios } from '../../music/useLibrary';
 import { Art } from './MusicParts';
 import { SeekBar } from './SeekBar';
-import { VolumeStrip } from './VolumeStrip';
+import { DragStrip } from '../DragStrip';
 import { useSeek } from './useSeek';
 import './SonosPlayer.css';
 
@@ -200,7 +200,7 @@ export function PhonePlayer({ entityId, entities, hassUrl, callService, targets,
               <Icon icon='mdi:volume-medium' aria-hidden='true' />
             </span>
           )}
-          <VolumeStrip
+          <DragStrip
             value={shownVolume}
             muted={Boolean(attributes.is_volume_muted)}
             label='Volume'
