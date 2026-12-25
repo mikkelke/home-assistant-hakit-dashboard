@@ -1,5 +1,5 @@
 import type { Connection } from 'home-assistant-js-websocket';
-import { APARTMENT_DOOR_OPEN_ENTITY } from '../../config/entities';
+import { APARTMENT_DOOR_OPEN_ENTITY, YALE_OPERATOR_ENTITY } from '../../config/entities';
 import { toAttributePoints, toPoints, type HistoryPoint } from '../../home/eventHistory';
 import type { HouseholdMember } from '../../home/household';
 import type { RawHistoryEntry } from '../../utils/temperatureHistory';
@@ -18,6 +18,18 @@ export const roomSensor = (member: HouseholdMember) => `sensor.${member.key}_ble
 
 function changes(rows: HistoryPoint[]) {
   return rows.filter((p, i) => !i || p.state !== rows[i - 1].state);
+}
+
+/** Unlocks from the inside that the door contact saw no opening for. It misses one now and then. */
+function missedOpenings(raw: History, door: HistoryPoint[]) {
+  return changes(toPoints(raw[YALE_OPERATOR_ENTITY])).filter(
+    (p, i, rows) =>
+      p.state === 'Manual Unlock' &&
+      i > 0 &&
+      !['unknown', 'unavailable'].includes(rows[i - 1].state) &&
+      door.filter(d => d.ts <= p.ts).at(-1)?.state === 'off' &&
+      !door.some(d => d.state === 'on' && d.ts >= p.ts - 2 * minute && d.ts <= p.ts + 4 * minute)
+  );
 }
 
 /** Phone changes without the ones a network outage made up. After an outage an absent phone can read home for
@@ -59,6 +71,7 @@ export function personHistory(raw: History, member: HouseholdMember, now: number
   });
 
   const openings = door.filter(p => p.state === 'on');
+  const missed = missedOpenings(raw, door);
   const named = new Map<number, { direction: 'entered' | 'left'; decided: number; conflict: boolean }>();
   const unlinked = new Set<number>();
   for (const { attributes: a, ts } of labels) {
@@ -135,6 +148,8 @@ export function personHistory(raw: History, member: HouseholdMember, now: number
     const next = moves[i + 1]?.openedAt ?? now;
     const [from, to] = edge.direction === 'left' ? [wifi, next] : [moves[i - 1].openedAt, wifi];
     const gps = outside.some(p => p.ts >= from && p.ts <= to);
+    const unlock =
+      edge.direction === 'left' ? missed.filter(p => p.ts > last && p.ts >= wifi - 15 * minute && p.ts <= wifi).at(-1) : undefined;
     if (next - wifi < 2 * minute || !(gps || to - from >= 10 * minute)) return edge;
     const near = openings
       .filter(
@@ -143,8 +158,8 @@ export function personHistory(raw: History, member: HouseholdMember, now: number
       .sort((a, b) => Math.abs(a.ts - wifi) - Math.abs(b.ts - wifi));
     const opening =
       near.find(p => named.get(p.ts)?.direction === edge.direction) ?? near.find(p => !named.has(p.ts) && (gps || !claimed(p.ts)));
-    if (!opening && !gps) return edge;
-    return { ...edge, source: 'door', openedAt: opening?.ts ?? wifi };
+    if (!opening && !unlock && !gps) return edge;
+    return { ...edge, source: 'door', openedAt: (opening ?? unlock)?.ts ?? wifi };
   }
   const seed = all.filter(p => p.openedAt < now - week).at(-1);
   const passages = all.filter(p => p.openedAt >= now - week);
@@ -191,7 +206,7 @@ export async function readPersonHistory(
   now: number,
   home?: Record<string, unknown>
 ) {
-  const ids = [APARTMENT_DOOR_OPEN_ENTITY, entry, ...members.flatMap(m => [m.personEntityId, m.gpsEntityId])];
+  const ids = [APARTMENT_DOOR_OPEN_ENTITY, YALE_OPERATOR_ENTITY, entry, ...members.flatMap(m => [m.personEntityId, m.gpsEntityId])];
   const raw = await connection.sendMessagePromise<History>({
     type: 'history/history_during_period',
     start_time: new Date(now - week - 20 * minute).toISOString(),
@@ -203,13 +218,13 @@ export async function readPersonHistory(
   });
 
   const door = changes(toPoints(raw[APARTMENT_DOOR_OPEN_ENTITY]));
-  const doorAt = door.filter(p => p.state === 'on').at(-1)?.ts;
+  const doorAt = Math.max(0, ...[...door.filter(p => p.state === 'on'), ...missedOpenings(raw, door)].map(p => p.ts));
   return members.map(member => {
     const phone = toPoints(raw[member.personEntityId]);
     return {
       ...personHistory(raw, member, now, home),
       gpsId: member.gpsEntityId,
-      doorAt: doorAt ?? 0,
+      doorAt,
       roomId: roomSensor(member),
       lastSignal: phoneChanges(phone, door).at(-1),
       recordedAt: phone.at(-1)?.ts ?? 0,

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Connection } from 'home-assistant-js-websocket';
 import { HOUSEHOLD } from '../../../home/household';
-import { APARTMENT_DOOR_OPEN_ENTITY as door } from '../../../config/entities';
+import { APARTMENT_DOOR_OPEN_ENTITY as door, YALE_OPERATOR_ENTITY as lock } from '../../../config/entities';
 import { personHistory, readPersonHistory } from '../personHistory';
 const who = HOUSEHOLD[0];
 const now = Date.parse('2026-12-20T12:00:00Z');
@@ -45,6 +45,39 @@ describe('personal timeline', () => {
       const [person] = await read(phone, [...data[door], point(1130, 'on'), point(1135, 'off')]);
       expect(person.lastSignal).toEqual({ ts: at(1616), state: 'not_home' });
       expect(person.passages.some(p => p.openedAt === at(1000))).toBe(true);
+    });
+  });
+  describe('when the door contact missed an opening', () => {
+    const phone = { [who.personEntityId]: [point(-100, 'home'), point(1500, 'not_home')] };
+    const unlock = [point(0, 'Auto Lock'), point(1240, 'Manual Unlock'), point(1430, 'Auto Lock')];
+    const read = (raw: object) => personHistory({ ...data, 'sensor.door_entry': [], ...phone, ...raw }, who, now).passages.at(-1);
+    it('dates the departure to the unlock from the inside', () => {
+      expect(read({ [lock]: unlock })).toMatchObject({ openedAt: at(1240), direction: 'left', source: 'door', confirmedAt: null });
+    });
+    it.each([
+      ['another way of unlocking', [point(0, 'Auto Lock'), point(1240, 'Claudia Surname')], data[door]],
+      ['a lock state restored after a restart', [point(0, 'unavailable'), point(1240, 'Manual Unlock')], data[door]],
+      ['an unlock long before the phone left', [point(0, 'Auto Lock'), point(500, 'Manual Unlock')], data[door]],
+    ])('does not use %s', (_, rows, doors) => {
+      expect(read({ [lock]: rows, [door]: doors })).toMatchObject({ openedAt: at(1500), source: 'phone' });
+    });
+    it('uses the opening when the contact saw one', () => {
+      expect(read({ [lock]: unlock, [door]: [...data[door], point(1242, 'on'), point(1250, 'off')] })?.openedAt).toBe(at(1242));
+    });
+    it('leaves an unlock alone when its opening was someone else going out', () => {
+      const other = label(1242);
+      other.a.left = ['Someone'];
+      const raw = { [lock]: unlock, [door]: [...data[door], point(1242, 'on'), point(1250, 'off')], 'sensor.door_entry': [other] };
+      expect(read(raw)).toMatchObject({ openedAt: at(1500), source: 'phone' });
+    });
+    it('does not turn a short Wi-Fi drop into a trip', () => {
+      const rows = [...phone[who.personEntityId], point(1700, 'home')];
+      const { passages } = personHistory({ ...data, 'sensor.door_entry': [], [lock]: unlock, [who.personEntityId]: rows }, who, now);
+      expect(passages.find(p => p.direction === 'left')).toMatchObject({ openedAt: at(1500), source: 'phone' });
+    });
+    it('counts the unlock as the last door movement', async () => {
+      const connection = { sendMessagePromise: vi.fn().mockResolvedValue({ ...data, ...phone, [lock]: unlock }) } as unknown as Connection;
+      expect((await readPersonHistory(connection, [who], now))[0].doorAt).toBe(at(1240));
     });
   });
   it('waits for the actual opening even if Wi-Fi arrived first', () => {
@@ -146,7 +179,7 @@ describe('personal timeline', () => {
     await readPersonHistory({ sendMessagePromise } as unknown as Connection, [who], now);
     expect(sendMessagePromise).toHaveBeenCalledTimes(1);
     for (const [request] of sendMessagePromise.mock.calls) {
-      expect(request.entity_ids).toEqual([door, 'sensor.door_entry', who.personEntityId, who.gpsEntityId]);
+      expect(request.entity_ids).toEqual([door, lock, 'sensor.door_entry', who.personEntityId, who.gpsEntityId]);
       expect(Date.parse(request.end_time) - Date.parse(request.start_time)).toBe(7 * 86400000 + 1200000);
     }
   });

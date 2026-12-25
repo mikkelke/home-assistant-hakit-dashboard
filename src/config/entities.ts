@@ -38,6 +38,8 @@ export const APARTMENT_DOOR_OPEN_ENTITY = 'binary_sensor.apartment_door_open';
 
 /** Single contact fallback when the template entity is not in the registry. */
 export const YALE_DOOR_CONTACT_ENTITY = 'binary_sensor.yale_door';
+/** Who or what last operated the lock: a keypad name, 'Manual Unlock' from the inside, 'Auto Lock'. */
+export const YALE_OPERATOR_ENTITY = 'sensor.yale_operator';
 
 /**
  * Hallway room tile: combined template first, then legacy single Yale contact.
