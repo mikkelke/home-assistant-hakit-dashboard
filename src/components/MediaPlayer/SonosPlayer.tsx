@@ -13,7 +13,7 @@ import { useEpisodes, useLibrary, usePlaylists, usePlaylistTracks, useRadios } f
 import { favoritesFirst, podcastsByName, radioLabel } from '../../music/view';
 import { Art, EpisodeRow, MusicNote, PlayAllButton, PlaylistRow, PodcastRow, ResumeRow, TrackRow } from './MusicParts';
 import { SeekBar } from './SeekBar';
-import { VolumeStrip } from './VolumeStrip';
+import { DragStrip } from '../DragStrip';
 import { isUnsettled, runningVolume, sendVolume, type SentVolume } from './sentVolume';
 import { useSeek } from './useSeek';
 import './SonosPlayer.css';
@@ -979,7 +979,7 @@ export function SonosPlayer({
         <button type='button' className='sonos-mute' onClick={handleMuteToggle} aria-label={isMuted ? 'Unmute' : 'Mute'}>
           <Icon icon={isMuted ? 'mdi:volume-off' : volume > 50 ? 'mdi:volume-high' : 'mdi:volume-medium'} aria-hidden='true' />
         </button>
-        <VolumeStrip
+        <DragStrip
           value={shownVolume}
           muted={Boolean(isMuted)}
           label='Volume'
@@ -1239,7 +1239,7 @@ export function SonosPlayer({
                           callService={callService}
                           onToggle={() => handleSpeakerMuteToggle(sp.id)}
                         />
-                        <VolumeStrip
+                        <DragStrip
                           mini
                           value={sliderValue}
                           muted={sp.isMuted}

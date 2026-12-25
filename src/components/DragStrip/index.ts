@@ -1,0 +1,1 @@
+export { DragStrip } from './DragStrip';
