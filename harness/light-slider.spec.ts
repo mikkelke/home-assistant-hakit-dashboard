@@ -15,7 +15,7 @@ async function openLight(page: Page, brightness: number | null): Promise<Session
 }
 
 /** Drags a finger over the strip; x is in strip widths, y in pixels from its middle. */
-async function drag(page: Page, points: Point[]): Promise<void> {
+async function drag(page: Page, points: Point[], steps = 30): Promise<void> {
   const strip = page.locator('.light-row .drag-strip');
   await strip.click({ trial: true });
   const box = (await strip.boundingBox())!;
@@ -24,8 +24,8 @@ async function drag(page: Page, points: Point[]): Promise<void> {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at(points[0])] });
   for (let i = 1; i < points.length; i++) {
     const [from, to] = [points[i - 1], points[i]];
-    for (let step = 1; step <= 30; step++) {
-      const part = step / 30;
+    for (let step = 1; step <= steps; step++) {
+      const part = step / steps;
       const point: Point = [from[0] + (to[0] - from[0]) * part, from[1] + (to[1] - from[1]) * part];
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [at(point)] });
     }
@@ -85,4 +85,56 @@ test('the strip is wide enough to aim with a finger', async ({ page }) => {
   await openLight(page, 184);
   const strip = (await page.locator('.light-row .drag-strip').boundingBox())!;
   expect(strip.width).toBeGreaterThan(250);
+});
+
+test('one touch move counts the full half strip', async ({ page }) => {
+  const session = await openLight(page, 184);
+  await drag(page, DRAGS.level, 1);
+  await expect.poll(() => sent(session)).toMatchObject([{ service: 'turn_on', data: { brightness_pct: 22 } }]);
+  await expect(page.locator('.light-row .drag-strip-value')).toHaveText('22%');
+});
+
+test('two quick taps toggle the light back before the store publishes the first change', async ({ page }) => {
+  const session = await openLight(page, 184);
+  const name = page.locator('.light-row .light-name');
+  const level = page.locator('.light-row .drag-strip-value');
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+  session.ha.setState('light.dining_room_lights', 'off');
+  await expect(level).toHaveText('off');
+  await name.tap();
+  await expect(page.locator('.light-row')).toHaveClass(/is-on/);
+  session.ha.setState('light.dining_room_lights', 'on');
+  await page.clock.runFor(100);
+  await expect(level).toHaveText('off');
+  await name.tap();
+  await expect.poll(() => sent(session).map(call => call.service)).toEqual(['turn_on', 'turn_off']);
+  await page.clock.runFor(150);
+  await expect(level).toHaveText('72%');
+  await expect(page.locator('.light-row')).not.toHaveClass(/is-on/);
+  session.ha.setState('light.dining_room_lights', 'off');
+  await page.clock.runFor(200);
+  await expect(level).toHaveText('off');
+});
+
+test('a single touch on a quick dot toggles once', async ({ page }) => {
+  const session = await openLight(page, null);
+  await page.locator('.light-quick-dot').tap();
+  await page.waitForTimeout(300);
+  expect(sent(session).map(call => call.service)).toEqual(['turn_on']);
+});
+
+test('holding a quick dot opens the color picker without toggling', async ({ page }) => {
+  const session = await openLight(page, null);
+  const dot = page.locator('.light-quick-dot');
+  await dot.tap({ trial: true });
+  const box = (await dot.boundingBox())!;
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+  });
+  await expect(page.locator('.color-picker-modal')).toBeVisible();
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(page.locator('.color-picker-modal')).toBeVisible();
+  expect(sent(session)).toEqual([]);
 });
