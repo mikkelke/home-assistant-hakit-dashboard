@@ -7,7 +7,6 @@ const MOUSE_SLOP_PX = 4;
 
 interface Gesture {
   id: number;
-  x0: number;
   y0: number;
   lastX: number;
   width: number;
@@ -59,7 +58,6 @@ export function DragStrip({ value, onCommit, label, mini = false, muted = false,
           if (gesture.current?.engaged) return;
           gesture.current = {
             id: e.pointerId,
-            x0: e.clientX,
             y0: e.clientY,
             lastX: e.clientX,
             width: Math.max(1, e.currentTarget.getBoundingClientRect().width),
@@ -77,7 +75,7 @@ export function DragStrip({ value, onCommit, label, mini = false, muted = false,
             return;
           }
           if (!g.engaged) {
-            const dx = Math.abs(e.clientX - g.x0);
+            const dx = Math.abs(e.clientX - g.lastX);
             const dy = Math.abs(e.clientY - g.y0);
             if (!holdTouch && dy > g.slop && dy >= dx) {
               gesture.current = null;
@@ -85,10 +83,7 @@ export function DragStrip({ value, onCommit, label, mini = false, muted = false,
             }
             if (dx <= g.slop) return;
             g.engaged = true;
-            g.lastX = e.clientX;
             e.currentTarget.setPointerCapture(e.pointerId);
-            setDrag(g.start);
-            return;
           }
           g.raw = Math.max(0, Math.min(100, g.raw + ((e.clientX - g.lastX) / g.width) * 100));
           g.lastX = e.clientX;

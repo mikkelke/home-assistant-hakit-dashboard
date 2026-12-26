@@ -11,6 +11,11 @@ import { ROOM_LIGHTS, ROOM_LIGHT_MANUAL_OVERRIDE, ROOM_LIGHT_MANUAL_OVERRIDE_TIM
 // right, one row per light. The row IS the information: the dot wears the light's actual color,
 // the strip is its brightness. Actions are icons/direct touches; words only state things.
 
+interface PendingLight {
+  state: 'on' | 'off';
+  base: HassEntities[string];
+}
+
 interface LightCardProps {
   areaName: string;
   entities: HassEntities;
@@ -82,7 +87,7 @@ export function LightCard({ areaName, entities, callService }: LightCardProps) {
   const [syncTick, setSyncTick] = useState(0);
   const [colorPickerLightId, setColorPickerLightId] = useState<string | null>(null);
   // Optimistic state for immediate UI feedback
-  const [optimisticStates, setOptimisticStates] = useState<Record<string, 'on' | 'off' | null>>({});
+  const [optimisticStates, setOptimisticStates] = useState<Record<string, PendingLight>>({});
   // Track last committed values and timestamps to prevent UI flicker
   const lastCommittedRef = useRef<Record<string, { value: number; timestamp: number }>>({});
   const lightHeaderSlop = useTouchScrollSlopGuard();
@@ -134,43 +139,30 @@ export function LightCard({ areaName, entities, callService }: LightCardProps) {
   // Filter to only existing lights
   const availableLights = roomLights.filter(lightId => entities?.[lightId]);
 
-  // Count lights that are on (with optimistic updates)
-  const lightsOn = availableLights.filter(lightId => {
-    const optimisticState = optimisticStates[lightId];
-    if (optimisticState !== null && optimisticState !== undefined) {
-      return optimisticState === 'on';
-    }
-    return entities[lightId]?.state === 'on';
-  }).length;
-  const someOn = lightsOn > 0;
+  const isLightOn = (lightId: string) => (optimisticStates[lightId]?.state ?? entities[lightId]?.state) === 'on';
+  const someOn = availableLights.some(isLightOn);
 
-  const handleToggleLight = useCallback(
-    (lightId: string) => {
-      if (!callService) return;
-      const entity = entities[lightId];
-      const currentState = entity?.state === 'on' ? 'on' : 'off';
-      const newState = currentState === 'on' ? 'off' : 'on';
-
-      // Optimistic update - immediately update UI
-      setOptimisticStates(prev => ({ ...prev, [lightId]: newState }));
-
-      // Clear optimistic state after a delay (when entity updates)
-      setTimeout(() => {
-        setOptimisticStates(prev => {
-          const next = { ...prev };
-          delete next[lightId];
-          return next;
-        });
-      }, 1000);
-
-      callService({
-        domain: 'light',
-        service: currentState === 'on' ? 'turn_off' : 'turn_on',
-        target: { entity_id: lightId },
+  const toggleLights = (target: string | string[], isOn: boolean) => {
+    if (!callService) return;
+    const ids = typeof target === 'string' ? [target] : target;
+    const pending: Record<string, PendingLight> = {};
+    for (const id of ids) pending[id] = { state: isOn ? 'off' : 'on', base: entities[id] };
+    setOptimisticStates(prev => ({ ...prev, ...pending }));
+    setTimeout(() => {
+      setOptimisticStates(prev => {
+        const next = { ...prev };
+        for (const id of ids) {
+          if (prev[id] === pending[id]) delete next[id];
+        }
+        return next;
       });
-    },
-    [callService, entities]
-  );
+    }, 1000);
+    callService({
+      domain: 'light',
+      service: isOn ? 'turn_off' : 'turn_on',
+      target: { entity_id: target },
+    });
+  };
 
   // Check if light supports color
   const supportsColor = useCallback(
@@ -186,49 +178,6 @@ export function LightCard({ areaName, entities, callService }: LightCardProps) {
       );
     },
     [entities]
-  );
-
-  // The expanded row's dot is the color door for color-capable lights, and a plain switch
-  // for the rest. Toggling that row also has its own dedicated name button.
-  const handleDotClick = useCallback(
-    (lightId: string, e: React.MouseEvent) => {
-      e.stopPropagation();
-      if (supportsColor(lightId)) {
-        setColorPickerLightId(lightId);
-      } else {
-        handleToggleLight(lightId);
-      }
-    },
-    [supportsColor, handleToggleLight]
-  );
-
-  // Toggle all of this room's lights together - the header glyph next to "Lights".
-  const handleToggleAllLights = useCallback(
-    (e: React.MouseEvent) => {
-      e.stopPropagation();
-      if (!callService) return;
-      const newState = someOn ? 'off' : 'on';
-      setOptimisticStates(prev => {
-        const next = { ...prev };
-        availableLights.forEach(lightId => {
-          next[lightId] = newState;
-        });
-        return next;
-      });
-      setTimeout(() => {
-        setOptimisticStates(prev => {
-          const next = { ...prev };
-          availableLights.forEach(lightId => delete next[lightId]);
-          return next;
-        });
-      }, 1000);
-      callService({
-        domain: 'light',
-        service: someOn ? 'turn_off' : 'turn_on',
-        target: { entity_id: availableLights },
-      });
-    },
-    [callService, someOn, availableLights]
   );
 
   // Quick-dots (collapsed header row): tap toggles that light; hold opens its color palette.
@@ -247,25 +196,14 @@ export function LightCard({ areaName, entities, callService }: LightCardProps) {
     [supportsColor]
   );
 
-  const handleQuickDotPressEnd = useCallback(
-    (lightId: string) => {
-      if (quickDotLongPressTimerRef.current) {
-        clearTimeout(quickDotLongPressTimerRef.current);
-        quickDotLongPressTimerRef.current = null;
-      }
-      if (!quickDotLongPressTriggeredRef.current) {
-        handleToggleLight(lightId);
-      }
-    },
-    [handleToggleLight]
-  );
-
   const handleQuickDotPressCancel = useCallback(() => {
     if (quickDotLongPressTimerRef.current) {
       clearTimeout(quickDotLongPressTimerRef.current);
       quickDotLongPressTimerRef.current = null;
     }
   }, []);
+
+  useEffect(() => handleQuickDotPressCancel, [handleQuickDotPressCancel]);
 
   const handleColorSelect = useCallback(
     (lightId: string, rgb: [number, number, number]) => {
@@ -389,20 +327,18 @@ export function LightCard({ areaName, entities, callService }: LightCardProps) {
     }
   }, [collapsed, availableLights, entities]);
 
-  // Clear optimistic state when entity state matches
+  // After a quick reversal the old snapshot already matches the second request.
   useEffect(() => {
     availableLights.forEach(lightId => {
-      const optimisticState = optimisticStates[lightId];
-      if (optimisticState !== null && optimisticState !== undefined) {
-        const entityState = entities[lightId]?.state;
-        if (entityState === optimisticState) {
-          // Entity state matches optimistic state - clear it
-          setOptimisticStates(prev => {
-            const next = { ...prev };
-            delete next[lightId];
-            return next;
-          });
-        }
+      const pending = optimisticStates[lightId];
+      const entity = entities[lightId];
+      if (pending && entity !== pending.base && entity?.state === pending.state) {
+        setOptimisticStates(prev => {
+          if (prev[lightId] !== pending) return prev;
+          const next = { ...prev };
+          delete next[lightId];
+          return next;
+        });
       }
     });
   }, [entities, availableLights, optimisticStates]);
@@ -483,7 +419,10 @@ export function LightCard({ areaName, entities, callService }: LightCardProps) {
         <button
           type='button'
           className={`light-glyph ${someOn ? '' : 'is-off'}`}
-          onClick={handleToggleAllLights}
+          onClick={e => {
+            e.stopPropagation();
+            toggleLights(availableLights, someOn);
+          }}
           aria-label={someOn ? 'Turn off all lights' : 'Turn on all lights'}
           title={someOn ? 'Turn off all' : 'Turn on all'}
         >
@@ -496,9 +435,7 @@ export function LightCard({ areaName, entities, callService }: LightCardProps) {
               also ARE the "n of m on" count, so the word is gone - lit dots say it better. */}
           <span className='light-quick' onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()} role='presentation'>
             {availableLights.map(lightId => {
-              const optimisticState = optimisticStates[lightId];
-              const isOn =
-                optimisticState !== null && optimisticState !== undefined ? optimisticState === 'on' : entities[lightId]?.state === 'on';
+              const isOn = isLightOn(lightId);
               const name = getLightName(lightId);
               const hex = getLightColor(lightId);
               const [r, g, b] = hexToRgb(hex);
@@ -508,12 +445,19 @@ export function LightCard({ areaName, entities, callService }: LightCardProps) {
                   type='button'
                   className={`light-quick-dot ${isOn ? '' : 'is-off'}`}
                   style={isOn ? { color: hex, background: `rgba(${r}, ${g}, ${b}, 0.18)` } : undefined}
-                  onMouseDown={() => handleQuickDotPressStart(lightId)}
-                  onMouseUp={() => handleQuickDotPressEnd(lightId)}
-                  onMouseLeave={handleQuickDotPressCancel}
-                  onTouchStart={() => handleQuickDotPressStart(lightId)}
-                  onTouchEnd={() => handleQuickDotPressEnd(lightId)}
-                  onTouchCancel={handleQuickDotPressCancel}
+                  onPointerDown={e => {
+                    if (e.button === 0) handleQuickDotPressStart(lightId);
+                  }}
+                  onPointerUp={handleQuickDotPressCancel}
+                  onPointerLeave={handleQuickDotPressCancel}
+                  onPointerCancel={handleQuickDotPressCancel}
+                  onTouchEnd={e => {
+                    // A long press can otherwise click through to the newly opened color picker.
+                    if (quickDotLongPressTriggeredRef.current) e.preventDefault();
+                  }}
+                  onClick={e => {
+                    if (e.detail === 0 || !quickDotLongPressTriggeredRef.current) toggleLights(lightId, isOn);
+                  }}
                   aria-label={`${isOn ? 'Turn off' : 'Turn on'} ${name}`}
                   title={name}
                 >
@@ -535,10 +479,7 @@ export function LightCard({ areaName, entities, callService }: LightCardProps) {
       {!collapsed && (
         <div className='light-rows'>
           {availableLights.map(lightId => {
-            // Use optimistic state if available, otherwise use entity state
-            const optimisticState = optimisticStates[lightId];
-            const isOn =
-              optimisticState !== null && optimisticState !== undefined ? optimisticState === 'on' : entities[lightId]?.state === 'on';
+            const isOn = isLightOn(lightId);
             const brightness = getBrightness(lightId);
             const supportedColorModes = entities[lightId]?.attributes?.supported_color_modes || [];
             const supportsBrightness = Array.isArray(supportedColorModes)
@@ -555,14 +496,18 @@ export function LightCard({ areaName, entities, callService }: LightCardProps) {
                   type='button'
                   className={`light-dot ${isOn ? '' : 'is-off'}`}
                   style={isOn ? { background: color, color: isLightColor(color) ? 'rgba(0,0,0,0.6)' : 'rgba(255,255,255,0.9)' } : undefined}
-                  onClick={e => handleDotClick(lightId, e)}
+                  onClick={e => {
+                    e.stopPropagation();
+                    if (supportsColorMode) setColorPickerLightId(lightId);
+                    else toggleLights(lightId, isOn);
+                  }}
                   aria-label={supportsColorMode ? `Pick a color for ${getLightName(lightId)}` : `Toggle ${getLightName(lightId)}`}
                   title={supportsColorMode ? 'Color' : 'Toggle'}
                 >
                   <Icon icon='mdi:lightbulb' aria-hidden='true' />
                 </button>
 
-                <button type='button' className='light-name' onClick={() => handleToggleLight(lightId)}>
+                <button type='button' className='light-name' onClick={() => toggleLights(lightId, isOn)}>
                   {getLightName(lightId)}
                 </button>
 
