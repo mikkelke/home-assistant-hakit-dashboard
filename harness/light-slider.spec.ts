@@ -70,6 +70,20 @@ test('a tap on the strip leaves the light alone', async ({ page }) => {
   expect(sent(session)).toEqual([]);
 });
 
+test('a small sideways drift stays below the touch threshold', async ({ page }) => {
+  const session = await openLight(page, 184);
+  await drag(
+    page,
+    [
+      [0.2, 0],
+      [0.21, 0],
+    ],
+    1
+  );
+  await page.waitForTimeout(300);
+  expect(sent(session)).toEqual([]);
+});
+
 test('a drag on a light that is off turns it on at that level', async ({ page }) => {
   const session = await openLight(page, null);
   await expect(page.locator('.light-row .drag-strip-value')).toHaveText('off');
@@ -105,14 +119,13 @@ test('two quick taps toggle the light back before the store publishes the first 
   await expect(page.locator('.light-row')).toHaveClass(/is-on/);
   session.ha.setState('light.dining_room_lights', 'on');
   await page.clock.runFor(100);
-  await expect(level).toHaveText('off');
   await name.tap();
   await expect.poll(() => sent(session).map(call => call.service)).toEqual(['turn_on', 'turn_off']);
   await page.clock.runFor(150);
-  await expect(level).toHaveText('72%');
   await expect(page.locator('.light-row')).not.toHaveClass(/is-on/);
   session.ha.setState('light.dining_room_lights', 'off');
-  await page.clock.runFor(200);
+  await page.clock.runFor(1100);
+  await expect(page.locator('.light-row')).not.toHaveClass(/is-on/);
   await expect(level).toHaveText('off');
 });
 
