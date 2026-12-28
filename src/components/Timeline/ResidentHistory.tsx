@@ -1,12 +1,14 @@
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useHass } from '@hakit/core';
+import { LANDING_AREA } from '../../home/eventDetail';
 import { HOUSEHOLD } from '../../home/household';
 import { useNowMs } from '../../hooks/useNowMs';
 import { useTrackedEntities } from '../../hooks/useTrackedEntities';
-import { APARTMENT_DOOR_OPEN_ENTITY } from '../../config/entities';
+import { APARTMENT_DOOR_OPEN_ENTITY, FRONT_DOOR_LOCK_ENTITY, YALE_OPERATOR_ENTITY } from '../../config/entities';
 import { PersonTimeline } from './PersonTimeline';
 import { readPersonHistory } from './personHistory';
 import { isFar } from './gps';
+import { maxLostMs } from './phoneLost';
 import { PresenceContext, currentPresence, liveResident } from './presence';
 
 type Snapshot = { people: Awaited<ReturnType<typeof readPersonHistory>>; at: number };
@@ -19,16 +21,22 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
     .map(m => m.personEntityId)
     .join(',');
   const members = useMemo(() => HOUSEHOLD.filter(m => visible.split(',').includes(m.personEntityId)), [visible]);
-  const revision = [...members.map(m => m.personEntityId), APARTMENT_DOOR_OPEN_ENTITY]
+  const [data, setData] = useState<Snapshot & { visible: string; connection: typeof connection }>();
+  const home = entities['zone.home']?.attributes;
+  const held = data?.people.filter(p => p.lost) ?? [];
+  const revision = [
+    ...members.map(m => m.personEntityId),
+    APARTMENT_DOOR_OPEN_ENTITY,
+    ...(held.length ? [FRONT_DOOR_LOCK_ENTITY, YALE_OPERATOR_ENTITY] : []),
+  ]
     .map(id => [entities[id]?.state, entities[id]?.last_changed].join(':'))
     .concat(String(entities['sensor.door_entry']?.attributes.decided_at))
+    .concat(held.map(p => [entities[p.roomId]?.state === LANDING_AREA, isFar(entities[p.gpsId]?.attributes, home)].join(':')))
     .join('|');
-  const [data, setData] = useState<Snapshot & { visible: string; connection: typeof connection }>();
   const [failed, setFailed] = useState(false);
   const [viewing, setViewing] = useState(false);
   const request = useRef<(delay: number) => void>(() => {});
   const viewingRef = useRef(false);
-  const home = entities['zone.home']?.attributes;
   const homeRef = useRef(home);
   useEffect(() => {
     homeRef.current = home;
@@ -63,6 +71,7 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
           const latest = person.passages.at(-1);
           if (latest?.source === 'phone' && latest.direction === 'entered' && latest.openedAt + 120000 > at)
             delay = Math.min(delay, latest.openedAt + 121000 - at);
+          if (person.lost && person.lost.until <= at && at < person.lost.at + maxLostMs) delay = Math.min(delay, 60000);
         }
         if (active) {
           setData({ people, at, visible, connection });
@@ -108,7 +117,9 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
           entities[person.id],
           Math.max(now, snapshot?.at ?? 0),
           entities[person.roomId],
-          isFar(entities[person.gpsId]?.attributes, home)
+          isFar(entities[person.gpsId]?.attributes, home),
+          entities[APARTMENT_DOOR_OPEN_ENTITY],
+          entities[FRONT_DOOR_LOCK_ENTITY]
         ),
   }));
   return (

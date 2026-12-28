@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Connection } from 'home-assistant-js-websocket';
 import { HOUSEHOLD } from '../../../home/household';
-import { APARTMENT_DOOR_OPEN_ENTITY as door, YALE_OPERATOR_ENTITY as lock } from '../../../config/entities';
+import { APARTMENT_DOOR_OPEN_ENTITY as door, FRONT_DOOR_LOCK_ENTITY as bolt, YALE_OPERATOR_ENTITY as lock } from '../../../config/entities';
 import { personHistory, readPersonHistory } from '../personHistory';
 const who = HOUSEHOLD[0];
 const now = Date.parse('2026-12-20T12:00:00Z');
@@ -179,7 +179,7 @@ describe('personal timeline', () => {
     await readPersonHistory({ sendMessagePromise } as unknown as Connection, [who], now);
     expect(sendMessagePromise).toHaveBeenCalledTimes(1);
     for (const [request] of sendMessagePromise.mock.calls) {
-      expect(request.entity_ids).toEqual([door, lock, 'sensor.door_entry', who.personEntityId, who.gpsEntityId]);
+      expect(request.entity_ids).toEqual([door, bolt, lock, 'sensor.door_entry', who.personEntityId, who.gpsEntityId]);
       expect(Date.parse(request.end_time) - Date.parse(request.start_time)).toBe(7 * 86400000 + 1200000);
     }
   });

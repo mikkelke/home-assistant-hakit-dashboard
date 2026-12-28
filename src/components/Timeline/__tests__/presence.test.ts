@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { HOUSEHOLD } from '../../../home/household';
 import { currentPresence, liveResident } from '../presence';
 import type { HassEntity } from '../../../types';
@@ -15,6 +15,7 @@ const person = {
   checks: new Map(),
   lastSignal: { ts: now - 600000, state: 'home' },
   recordedAt: now - 600000,
+  lost: undefined,
   gpsId: 'device_tracker.a',
   doorAt: now - 600000,
   passages: [
@@ -94,6 +95,65 @@ it('holds the status behind a closed door, but not for ever', () => {
   expect(currentPresence({ ...silent, lastSignal: { ts: now - 60000, state: 'home' } }, entity('home'), now, entity('Landing'))).toBe(
     'uncertain'
   );
+});
+
+describe('a phone lost indoors', () => {
+  const hours = 3600000;
+  const read = (
+    gone: number,
+    {
+      until,
+      heard = entity('unknown'),
+      far = false,
+      door = 'off',
+      lock = 'locked',
+      live = 'not_home',
+    }: {
+      until?: number;
+      heard?: HassEntity;
+      far?: boolean;
+      door?: string;
+      lock?: string;
+      live?: string;
+    } = {}
+  ) => {
+    const at = now - gone;
+    const lost = {
+      ...person,
+      doorAt: at - 16 * 60000,
+      lastSignal: { ts: at, state: 'not_home' },
+      recordedAt: now,
+      lost: { at, until: until ?? at + 8 * hours },
+    };
+    return currentPresence(lost, entity(live), now, heard, far, entity(door), entity(lock));
+  };
+  it('is home for eight hours, then not sure', () => {
+    expect(read(31 * 60000)).toBe('home');
+    expect(read(8 * hours - 1000)).toBe('home');
+    expect(read(8 * hours)).toBe('uncertain');
+    expect(read(20 * hours, { heard: room })).toBe('uncertain');
+  });
+  it('is not sure without the door or the lock', () => {
+    expect(read(hours, { lock: 'unavailable' })).toBe('uncertain');
+    expect(read(hours, { lock: 'jammed' })).toBe('uncertain');
+    expect(read(hours, { door: 'unavailable' })).toBe('uncertain');
+  });
+  it('falls back to the usual reading once the phone may have left', () => {
+    expect(read(hours, { door: 'on' })).toBe('away');
+    expect(read(hours, { lock: 'unlocked' })).toBe('away');
+    expect(read(hours, { lock: 'unlocking' })).toBe('away');
+    expect(read(hours, { far: true })).toBe('away');
+    expect(read(hours, { heard: { ...room, state: 'Landing' } })).toBe('uncertain');
+    expect(read(9 * hours, { lock: 'unlocked' })).toBe('away');
+  });
+  it('resumes after missing data only when the phone is heard again, and keeps the deadline', () => {
+    expect(read(hours, { until: now - 60000 })).toBe('uncertain');
+    expect(read(hours, { until: now - 60000, heard: room })).toBe('home');
+    expect(read(9 * hours, { until: now - 2 * hours, heard: room })).toBe('uncertain');
+  });
+  it('ends when Wi-Fi returns', () => {
+    expect(read(hours, { live: 'home' })).toBe('uncertain');
+  });
 });
 
 it.each([

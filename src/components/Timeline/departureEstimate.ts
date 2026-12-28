@@ -21,7 +21,7 @@ function during(rows: HistoryPoint[], from: number, to: number) {
   return rows.filter(p => p.ts > from && p.ts <= to);
 }
 
-function at(rows: HistoryPoint[], time: number) {
+export function at(rows: HistoryPoint[], time: number) {
   return rows.filter(p => p.ts <= time).at(-1)?.state;
 }
 

@@ -2,25 +2,33 @@ import { CLOCK_TICK_MS } from '../../hooks/useNowMs';
 import { createContext } from 'react';
 import type { Connection } from 'home-assistant-js-websocket';
 import type { HassEntity } from '../../types';
+import { LANDING_AREA } from '../../home/eventDetail';
 import type { HouseholdMember } from '../../home/household';
 import { roomSensor, type readPersonHistory } from './personHistory';
+import { indoors, isUnlock, maxBleAgeMs, maxLostMs } from './phoneLost';
 
 type Person = Awaited<ReturnType<typeof readPersonHistory>>[number];
 export type Presence = 'home' | 'away' | 'uncertain';
 
 const minute = 60_000;
-const quiet = ['unknown', 'unavailable', 'not_home', ''];
 
 function heardIndoors(room: HassEntity | undefined, now: number) {
-  if (!room || room.state === 'Landing' || quiet.includes(room.state)) return false;
+  if (!room || !indoors(room.state, room.attributes)) return false;
   const age = now - Date.parse(room.last_updated ?? '');
-  const { fresh_scanners } = room.attributes;
-  return age >= -CLOCK_TICK_MS && age <= 90_000 && typeof fresh_scanners === 'number' && fresh_scanners >= 3;
+  return age >= -CLOCK_TICK_MS && age <= maxBleAgeMs;
 }
 
 /** Where the phone is now. Trips still need the door, so this never adds one to the timeline.
  * `far` is whether its GPS fix is clearly outside. */
-export function currentPresence(person: Person, live: HassEntity | undefined, at: number, room?: HassEntity, far = false): Presence {
+export function currentPresence(
+  person: Person,
+  live: HassEntity | undefined,
+  at: number,
+  room?: HassEntity,
+  far = false,
+  door?: HassEntity,
+  lock?: HassEntity
+): Presence {
   const latest = person.passages.at(-1);
   const signal = person.lastSignal;
   if (live?.state === 'home' && heardIndoors(room, at)) return 'home';
@@ -33,6 +41,12 @@ export function currentPresence(person: Person, live: HassEntity | undefined, at
     const gone = at - signal.ts;
     // Behind a closed door a lost phone is still home. The contact can miss an opening, so only for a while.
     if (person.doorAt < signal.ts - 15 * minute && gone < 30 * minute) return 'home';
+    const { lost } = person;
+    if (lost && door?.state !== 'on' && !isUnlock(lock?.state) && room?.state !== LANDING_AREA) {
+      const closed = door?.state === 'off' && lock?.state === 'locked';
+      const held = at < lost.at + maxLostMs && (at < lost.until || heardIndoors(room, at));
+      return closed && held ? 'home' : 'uncertain';
+    }
     if (gone >= 5 * minute && room && ['unknown', 'not_home'].includes(room.state)) return 'away';
   }
   if (live.state === 'home' && !far && at - Math.max(person.doorAt, signal.ts) >= 15 * minute) return 'home';
@@ -59,6 +73,7 @@ export function liveResident(member: HouseholdMember, live: HassEntity | undefin
     doorAt: Math.max(ts, Date.parse(door?.last_changed ?? '') || 0),
     lastSignal: live && { ts, state: live.state },
     recordedAt: ts,
+    lost: undefined,
   };
 }
 

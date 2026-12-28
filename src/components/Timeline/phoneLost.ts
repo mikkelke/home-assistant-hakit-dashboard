@@ -1,0 +1,94 @@
+import type { Connection } from 'home-assistant-js-websocket';
+import { LANDING_AREA } from '../../home/eventDetail';
+import { toAttributePoints, toPoints, type AttributePoint, type HistoryPoint } from '../../home/eventHistory';
+import type { RawHistoryEntry } from '../../utils/temperatureHistory';
+import { at } from './departureEstimate';
+import { isFar } from './gps';
+
+const minute = 60_000;
+const recheckMs = 5 * minute;
+export const maxBleAgeMs = 90_000;
+export const maxLostMs = 8 * 60 * minute;
+
+/** A phone that dropped off Wi-Fi while it was heard indoors. It says where the phone is, never that a person came or went. */
+export interface PhoneLost {
+  at: number;
+  /** When the evidence stops: after eight hours, or at a data gap after which the phone was not heard again. */
+  until: number;
+  back?: number;
+}
+
+export interface DoorEvidence {
+  door: HistoryPoint[];
+  lock: HistoryPoint[];
+  /** Openings and unlocks. */
+  used: number[];
+  restarts: number[];
+}
+
+export const isUnlock = (state: string | undefined) => state === 'unlocked' || state === 'unlocking';
+
+export function indoors(state: string, attributes: Record<string, unknown>) {
+  const { fresh_scanners } = attributes;
+  return (
+    ![LANDING_AREA, 'unknown', 'unavailable', 'not_home', ''].includes(state) && typeof fresh_scanners === 'number' && fresh_scanners >= 3
+  );
+}
+
+async function readRoom(connection: Connection, id: string, from: number, to: number) {
+  const raw = await connection.sendMessagePromise<Record<string, RawHistoryEntry[]>>({
+    type: 'history/history_during_period',
+    start_time: new Date(from).toISOString(),
+    end_time: new Date(to).toISOString(),
+    entity_ids: [id],
+    minimal_response: false,
+    no_attributes: false,
+    significant_changes_only: false,
+  });
+  // The first row is the state in force at the start and may carry the start as its time, so it proves nothing.
+  return (raw?.[id] ?? []).flatMap(entry => {
+    const [point] = toPoints([entry]);
+    return point?.ts > from ? [{ ...point, heard: indoors(point.state, toAttributePoints([entry])[0]?.attributes ?? {}) }] : [];
+  });
+}
+
+export async function readPhoneLost(
+  connection: Connection,
+  roomId: string,
+  phone: HistoryPoint[],
+  { door, lock, used, restarts }: DoorEvidence,
+  fixes: AttributePoint[],
+  now: number,
+  home?: Record<string, unknown>
+): Promise<PhoneLost[]> {
+  const gaps = [
+    ...door.filter(p => !['on', 'off'].includes(p.state)).map(p => p.ts),
+    ...lock.filter(p => p.state !== 'locked' && !isUnlock(p.state)).map(p => p.ts),
+    ...restarts,
+  ].sort((a, b) => a - b);
+  const closed = (t: number) => at(door, t) === 'off' && at(lock, t) === 'locked';
+
+  const found = await Promise.all(
+    phone.map(async ({ ts, state }, i): Promise<PhoneLost | undefined> => {
+      if (state !== 'not_home' || phone[i - 1]?.state !== 'home') return;
+      const next = phone[i + 1];
+      const end = next?.ts ?? now;
+      const farAtLoss = isFar(fixes.filter(p => p.ts <= ts).at(-1)?.attributes, home);
+      if ((next && next.state !== 'home') || end < ts + recheckMs || !closed(ts) || farAtLoss) return;
+      if (used.some(t => t >= ts - 15 * minute && t <= end)) return;
+      if (fixes.some(p => p.ts > ts && p.ts <= end && isFar(p.attributes, home))) return;
+
+      const limit = ts + maxLostMs;
+      const rows = await readRoom(connection, roomId, ts - maxBleAgeMs, Math.min(end, limit)).catch(() => []);
+      const heardAt = (t: number) => {
+        const row = rows.filter(p => p.ts <= t).at(-1);
+        return !!row?.heard && t - row.ts <= maxBleAgeMs;
+      };
+      if (!heardAt(ts) || !heardAt(ts + recheckMs) || rows.some(p => p.ts > ts && p.state === LANDING_AREA)) return;
+
+      const lapse = gaps.find(t => t > ts && t <= Math.min(end, limit) && !rows.some(p => p.ts > t && p.heard && closed(p.ts)));
+      return { at: ts, until: lapse ?? limit, back: next?.ts };
+    })
+  );
+  return found.filter(p => p != null);
+}
