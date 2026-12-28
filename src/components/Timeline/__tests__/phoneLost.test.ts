@@ -54,7 +54,7 @@ const left = (person: Awaited<ReturnType<typeof read>>) => person.passages.filte
 describe('a phone that drops off Wi-Fi indoors', () => {
   it('stays home while it lasts, without a confirmed passage', async () => {
     const person = await read();
-    expect(person.lost).toEqual({ at: minutes(0), until: minutes(480), back: undefined, moved: false });
+    expect(person.lost).toEqual({ at: minutes(0), until: minutes(480), back: undefined, then: 'unknown' });
     expect(person.lastSignal).toEqual({ ts: minutes(0), state: 'not_home' });
     expect(person.passages.map(p => [p.direction, p.status])).toEqual([['entered', 'uncertain']]);
   });
@@ -81,7 +81,7 @@ describe('a phone that drops off Wi-Fi indoors', () => {
     ['lock', { [bolt]: [point(-300, 'locked'), point(490, 'unlocked'), point(494, 'locked')] }],
   ])('stays not sure when the %s is used after eight hours', async (_, change) => {
     const person = await read(change, 500);
-    expect(person.lost).toMatchObject({ until: minutes(480), moved: false });
+    expect(person.lost).toMatchObject({ until: minutes(480), then: 'unknown' });
     expect(person.passages.map(p => p.direction)).toEqual(['entered', 'unknown']);
   });
   it('counts a scanner reading exactly 90 seconds old', async () => {
@@ -110,6 +110,12 @@ describe('a phone that drops off Wi-Fi indoors', () => {
     const again = { ...restart, [room]: [...base[room], heard(62)] };
     expect((await read(again)).lost?.until).toBe(minutes(480));
     expect(left(await read({ ...again, ...back(100) }))).toEqual([]);
+  });
+  it('needs the phone heard again after the scanners were unavailable', async () => {
+    const gone = [...base[room], point(60, 'unavailable')];
+    expect((await read({ [room]: gone })).lost?.until).toBe(minutes(60));
+    expect((await read({ [room]: [...gone, heard(62)] })).lost?.until).toBe(minutes(480));
+    expect((await read({ [room]: [...base[room], point(60, 'unknown')] })).lost?.until).toBe(minutes(480));
   });
   it('is not sure while the lock is unavailable', async () => {
     const lock = [...base[bolt], point(60, 'unavailable')];
@@ -141,8 +147,14 @@ describe('ends the stay at home', () => {
     });
     const [live, heardNow] = [state(who.personEntityId, 'not_home'), state(room, 'unknown')];
     expect(currentPresence(person, live, minutes(20), heardNow, false, state(door, 'off'), state(bolt, 'locked'))).toBe('away');
-    expect(left(person)).toHaveLength(1);
-    expect(left(await read({ ...change, ...back(100) }))).toHaveLength(1);
+    expect(left(person)).toEqual([minutes(11)]);
+    expect(left(await read({ ...change, ...back(100) }))).toEqual([minutes(11)]);
+    expect(person.passages.at(-1)).toMatchObject({ status: 'uncertain', source: 'phone', confirmedAt: null });
+  });
+  it('at a data gap that was still open when the door was used', async () => {
+    const rows = { 'sensor.door_entry': [point(60, 'none')], [door]: [...base[door], point(70, 'on'), point(71, 'off')] };
+    const person = await read({ ...rows, [room]: [...base[room], heard(75)] });
+    expect(person.lost).toMatchObject({ until: minutes(60), then: 'unknown' });
   });
 });
 
@@ -158,6 +170,10 @@ describe('keeps the usual reading of a lost phone', () => {
     ['the lock opened before', { [bolt]: [...base[bolt], point(-14, 'unlocked'), point(-10, 'locked')] }],
     ['the lock was opened by hand before', { [operator]: [...base[operator], point(-14, 'Manual Unlock')] }],
     ['the lock was unavailable', { [bolt]: [point(-300, 'locked'), point(-20, 'unavailable')] }],
+    ['the lock data was missing just before', { [bolt]: [...base[bolt], point(-10, 'unavailable'), point(-9, 'locked')] }],
+    ['the lock data came back just before', { [bolt]: [...base[bolt], point(-20, 'unknown'), point(-10, 'locked')] }],
+    ['the door data was missing just before', { [door]: [...base[door], point(-10, 'unavailable'), point(-9, 'off')] }],
+    ['the house restarted just before', { 'sensor.door_entry': [point(-10, 'none')] }],
     ['there is no lock history', { [bolt]: [] }],
     ['GPS was far away', { [who.gpsEntityId]: [fix(-60, 11)] }],
   ])('when %s', async (_, change) => {

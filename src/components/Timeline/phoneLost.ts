@@ -14,11 +14,11 @@ export const maxLostMs = 8 * 60 * minute;
 /** A phone that dropped off Wi-Fi while it was heard indoors. It says where the phone is, never that a person came or went. */
 export interface PhoneLost {
   at: number;
-  /** When the evidence stops: after eight hours, or at a data gap after which the phone was not heard again. */
+  /** When it stops counting as home. */
   until: number;
+  /** `left` when the door or lock was used or the phone was seen outside; `unknown` after eight hours or a data gap. */
+  then: 'left' | 'unknown';
   back?: number;
-  /** The door or lock was used, or the phone was seen outside, before Wi-Fi returned and within the eight hours. */
-  moved: boolean;
 }
 
 export interface DoorEvidence {
@@ -36,6 +36,11 @@ export function indoors(state: string, attributes: Record<string, unknown>) {
   return (
     ![LANDING_AREA, 'unknown', 'unavailable', 'not_home', ''].includes(state) && typeof fresh_scanners === 'number' && fresh_scanners >= 3
   );
+}
+
+/** When data went missing and when it came back. */
+function gapTimes(rows: HistoryPoint[], missing: string[]) {
+  return rows.filter((p, i) => missing.includes(p.state) || missing.includes(rows[i - 1]?.state)).map(p => p.ts);
 }
 
 async function readRoom(connection: Connection, id: string, from: number, to: number) {
@@ -71,11 +76,8 @@ export async function readPhoneLost(
   now: number,
   home?: Record<string, unknown>
 ): Promise<PhoneLost[]> {
-  const gaps = [
-    ...door.filter(p => !['on', 'off'].includes(p.state)).map(p => p.ts),
-    ...lock.filter(p => p.state !== 'locked' && !isUnlock(p.state)).map(p => p.ts),
-    ...restarts,
-  ].sort((a, b) => a - b);
+  const noData = ['unknown', 'unavailable', 'jammed'];
+  const houseGaps = [...gapTimes(door, noData), ...gapTimes(lock, noData), ...restarts];
   const closed = (t: number) => at(door, t) === 'off' && at(lock, t) === 'locked';
 
   const found = await Promise.all(
@@ -87,6 +89,7 @@ export async function readPhoneLost(
       const farAtLoss = isFar(fixes.filter(p => p.ts <= ts).at(-1)?.attributes, home);
       if ((next && next.state !== 'home') || end < ts + recheckMs || !closed(ts) || farAtLoss) return;
       if (used.some(t => t >= ts - 15 * minute && t <= ts + recheckMs)) return;
+      if (houseGaps.some(t => t >= ts - 15 * minute && t <= ts)) return;
 
       const rows = await readRoom(connection, roomId, ts - maxBleAgeMs - 1000, end);
       const heardAt = (t: number) => {
@@ -97,11 +100,15 @@ export async function readPhoneLost(
         ...used,
         ...fixes.filter(p => isFar(p.attributes, home)).map(p => p.ts),
         ...rows.filter(p => p.state === LANDING_AREA).map(p => p.ts),
-      ].filter(t => t > ts && t <= end);
-      if (!heardAt(ts) || !heardAt(ts + recheckMs) || moves.some(t => t <= ts + recheckMs)) return;
+      ];
+      const stop = Math.min(end, ...moves.filter(t => t > ts));
+      if (stop <= ts + recheckMs || !heardAt(ts) || !heardAt(ts + recheckMs)) return;
 
-      const lapse = gaps.find(t => t > ts && t <= end && !rows.some(p => p.ts > t && p.heard && closed(p.ts)));
-      return { at: ts, until: lapse ?? limit, back: next?.ts, moved: moves.length > 0 };
+      const gap = [...houseGaps, ...gapTimes(rows, ['unavailable'])]
+        .sort((a, b) => a - b)
+        .find(t => t > ts && t <= stop && !rows.some(p => p.ts >= t && p.ts <= stop && p.heard && closed(p.ts)));
+      const left = gap == null && moves.includes(stop);
+      return { at: ts, until: gap ?? (left ? stop : limit), then: left ? 'left' : 'unknown', back: next?.ts };
     })
   );
   return found.filter(p => p != null);

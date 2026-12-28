@@ -70,8 +70,7 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
           const latest = person.passages.at(-1);
           if (latest?.source === 'phone' && latest.direction === 'entered' && latest.openedAt + 120000 > at)
             delay = Math.min(delay, latest.openedAt + 121000 - at);
-          if (person.lost && !person.lost.moved && person.lost.until <= at && at < person.lost.at + maxLostMs)
-            delay = Math.min(delay, 60000);
+          if (person.lost?.then === 'unknown' && person.lost.until <= at && at < person.lost.at + maxLostMs) delay = Math.min(delay, 60000);
         }
         if (active) {
           setData({ people, at, visible, connection });

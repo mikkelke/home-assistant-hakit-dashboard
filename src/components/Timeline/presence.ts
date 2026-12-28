@@ -5,7 +5,7 @@ import type { HassEntity } from '../../types';
 import { LANDING_AREA } from '../../home/eventDetail';
 import type { HouseholdMember } from '../../home/household';
 import { roomSensor, type readPersonHistory } from './personHistory';
-import { indoors, isUnlock, maxBleAgeMs, maxLostMs } from './phoneLost';
+import { indoors, isUnlock, maxBleAgeMs } from './phoneLost';
 
 type Person = Awaited<ReturnType<typeof readPersonHistory>>[number];
 export type Presence = 'home' | 'away' | 'uncertain';
@@ -40,13 +40,9 @@ export function currentPresence(
     if (far) return 'away';
     const gone = at - signal.ts;
     const { lost } = person;
-    if (lost && !lost.moved) {
-      if (at >= lost.at + maxLostMs) return 'uncertain';
-      if (door?.state !== 'on' && !isUnlock(lock?.state) && room?.state !== LANDING_AREA) {
-        const closed = door?.state === 'off' && lock?.state === 'locked';
-        return closed && (at < lost.until || heardIndoors(room, at)) ? 'home' : 'uncertain';
-      }
-    }
+    if (lost && at >= lost.until && lost.then === 'unknown') return 'uncertain';
+    if (lost && at < lost.until && door?.state !== 'on' && !isUnlock(lock?.state) && room?.state !== LANDING_AREA)
+      return door?.state === 'off' && lock?.state === 'locked' ? 'home' : 'uncertain';
     // Behind a closed door a lost phone is still home. The contact can miss an opening, so only for a while.
     if (!lost && person.doorAt < signal.ts - 15 * minute && gone < 30 * minute) return 'home';
     if (gone >= 5 * minute && room && ['unknown', 'not_home'].includes(room.state)) return 'away';

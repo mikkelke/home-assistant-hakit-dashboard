@@ -147,9 +147,9 @@ export function personHistory(
   let last = -Infinity;
   const all = moves
     .flatMap((edge, i): Passage[] => {
-      const stay = lost.find(p => !p.moved && [p.at, p.back].includes(edge.openedAt));
+      const stay = lost.find(p => [p.at, p.back].includes(edge.openedAt));
       if (stay && stay.until >= (stay.back ?? now)) return [];
-      if (stay?.at === edge.openedAt) return [{ ...edge, openedAt: stay.until, direction: 'unknown', source: 'baseline' }];
+      if (stay?.at === edge.openedAt) return [{ ...edge, openedAt: stay.until, direction: stay.then }];
       const trip = confirmed.get(edge) ?? inferTrip(edge, i);
       if (trip !== edge) last = trip.openedAt;
       return [trip];
