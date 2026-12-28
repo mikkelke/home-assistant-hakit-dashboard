@@ -77,6 +77,18 @@ it.each(['home', 'not_home'])('keeps a confirmed %s status when a restart resets
   expect(currentPresence({ ...known, recordedAt: now - 30000 }, live, now)).toBe(state === 'home' ? 'home' : 'away');
 });
 
+it('holds home for as long as a lost phone is heard indoors behind a closed door', () => {
+  const lost = { ...person, doorAt: now - 136 * 60000, lastSignal: { ts: now - 120 * 60000, state: 'not_home' }, recordedAt: now };
+  const live = entity('not_home');
+  expect(currentPresence(lost, live, now, room)).toBe('home');
+  expect(currentPresence(lost, live, now, { ...room, last_updated: ago(95) })).toBe('uncertain');
+  expect(currentPresence(lost, live, now, { ...room, state: 'Landing' })).toBe('uncertain');
+  expect(currentPresence(lost, live, now, entity('unknown'))).toBe('away');
+  expect(currentPresence(lost, live, now, room, true)).toBe('away');
+  expect(currentPresence({ ...lost, doorAt: now - 134 * 60000 }, live, now, room)).toBe('uncertain');
+  expect(currentPresence({ ...lost, doorAt: now - 60000 }, live, now, room)).toBe('uncertain');
+});
+
 it('holds the status behind a closed door, but not for ever', () => {
   const lost = (minutes: number) => ({
     ...person,
