@@ -103,6 +103,7 @@ describe('a phone lost indoors', () => {
     gone: number,
     {
       until,
+      moved = false,
       heard = entity('unknown'),
       far = false,
       door = 'off',
@@ -110,6 +111,7 @@ describe('a phone lost indoors', () => {
       live = 'not_home',
     }: {
       until?: number;
+      moved?: boolean;
       heard?: HassEntity;
       far?: boolean;
       door?: string;
@@ -123,7 +125,7 @@ describe('a phone lost indoors', () => {
       doorAt: at - 16 * 60000,
       lastSignal: { ts: at, state: 'not_home' },
       recordedAt: now,
-      lost: { at, until: until ?? at + 8 * hours },
+      lost: { at, until: until ?? at + 8 * hours, moved },
     };
     return currentPresence(lost, entity(live), now, heard, far, entity(door), entity(lock));
   };
@@ -144,12 +146,23 @@ describe('a phone lost indoors', () => {
     expect(read(hours, { lock: 'unlocking' })).toBe('away');
     expect(read(hours, { far: true })).toBe('away');
     expect(read(hours, { heard: { ...room, state: 'Landing' } })).toBe('uncertain');
-    expect(read(9 * hours, { lock: 'unlocked' })).toBe('away');
   });
   it('resumes after missing data only when the phone is heard again, and keeps the deadline', () => {
     expect(read(hours, { until: now - 60000 })).toBe('uncertain');
     expect(read(hours, { until: now - 60000, heard: room })).toBe('home');
     expect(read(9 * hours, { until: now - 2 * hours, heard: room })).toBe('uncertain');
+  });
+  it('does not wait out the short grace once the lock or door was used', () => {
+    expect(read(11 * 60000)).toBe('home');
+    expect(read(11 * 60000, { lock: 'unlocked' })).toBe('away');
+    expect(read(20 * 60000, { moved: true })).toBe('away');
+    expect(read(20 * 60000, { lock: 'unavailable' })).toBe('uncertain');
+    expect(read(9 * hours, { moved: true })).toBe('away');
+  });
+  it('stays not sure after eight hours whoever uses the door, until GPS decides', () => {
+    expect(read(9 * hours, { lock: 'unlocked' })).toBe('uncertain');
+    expect(read(9 * hours, { door: 'on' })).toBe('uncertain');
+    expect(read(9 * hours, { far: true })).toBe('away');
   });
   it('ends when Wi-Fi returns', () => {
     expect(read(hours, { live: 'home' })).toBe('uncertain');

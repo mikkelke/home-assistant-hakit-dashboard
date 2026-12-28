@@ -21,16 +21,13 @@ function changes(rows: HistoryPoint[]) {
   return rows.filter((p, i) => !i || p.state !== rows[i - 1].state);
 }
 
-function manualUnlocks(raw: History) {
-  return changes(toPoints(raw[YALE_OPERATOR_ENTITY])).filter(
-    (p, i, rows) => p.state === 'Manual Unlock' && i > 0 && !['unknown', 'unavailable'].includes(rows[i - 1].state)
-  );
-}
-
 /** Unlocks from the inside that the door contact saw no opening for. It misses one now and then. */
 function missedOpenings(raw: History, door: HistoryPoint[]) {
-  return manualUnlocks(raw).filter(
-    p =>
+  return changes(toPoints(raw[YALE_OPERATOR_ENTITY])).filter(
+    (p, i, rows) =>
+      p.state === 'Manual Unlock' &&
+      i > 0 &&
+      !['unknown', 'unavailable'].includes(rows[i - 1].state) &&
       door.filter(d => d.ts <= p.ts).at(-1)?.state === 'off' &&
       !door.some(d => d.state === 'on' && d.ts >= p.ts - 2 * minute && d.ts <= p.ts + 4 * minute)
   );
@@ -150,13 +147,10 @@ export function personHistory(
   let last = -Infinity;
   const all = moves
     .flatMap((edge, i): Passage[] => {
-      const match = confirmed.get(edge);
-      if (!match) {
-        const drop = lost.find(p => p.at === edge.openedAt);
-        if (drop && drop.until < (drop.back ?? now)) return [{ ...edge, openedAt: drop.until, direction: 'unknown', source: 'baseline' }];
-        if (drop || lost.some(p => p.back === edge.openedAt && p.back <= p.until)) return [];
-      }
-      const trip = match ?? inferTrip(edge, i);
+      const stay = lost.find(p => !p.moved && [p.at, p.back].includes(edge.openedAt));
+      if (stay && stay.until >= (stay.back ?? now)) return [];
+      if (stay?.at === edge.openedAt) return [{ ...edge, openedAt: stay.until, direction: 'unknown', source: 'baseline' }];
+      const trip = confirmed.get(edge) ?? inferTrip(edge, i);
       if (trip !== edge) last = trip.openedAt;
       return [trip];
     })
@@ -246,7 +240,8 @@ export async function readPersonHistory(
   const door = changes(toPoints(raw[APARTMENT_DOOR_OPEN_ENTITY]));
   const doorAt = Math.max(0, ...[...door.filter(p => p.state === 'on'), ...missedOpenings(raw, door)].map(p => p.ts));
   const lock = changes(toPoints(raw[FRONT_DOOR_LOCK_ENTITY]));
-  const used = [...door.filter(p => p.state === 'on'), ...lock.filter(p => isUnlock(p.state)), ...manualUnlocks(raw)].map(p => p.ts);
+  const byHand = changes(toPoints(raw[YALE_OPERATOR_ENTITY])).filter(p => p.state === 'Manual Unlock');
+  const used = [...door.filter(p => p.state === 'on'), ...lock.filter(p => isUnlock(p.state)), ...byHand].map(p => p.ts);
   const evidence: DoorEvidence = { door, lock, used, restarts: restartsIn(raw).map(p => p.ts) };
   return Promise.all(
     members.map(async member => {

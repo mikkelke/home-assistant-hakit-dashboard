@@ -7,6 +7,7 @@ import { isFar } from './gps';
 
 const minute = 60_000;
 const recheckMs = 5 * minute;
+const answerMs = 5_000;
 export const maxBleAgeMs = 90_000;
 export const maxLostMs = 8 * 60 * minute;
 
@@ -16,6 +17,8 @@ export interface PhoneLost {
   /** When the evidence stops: after eight hours, or at a data gap after which the phone was not heard again. */
   until: number;
   back?: number;
+  /** The door or lock was used, or the phone was seen outside, before Wi-Fi returned and within the eight hours. */
+  moved: boolean;
 }
 
 export interface DoorEvidence {
@@ -36,7 +39,11 @@ export function indoors(state: string, attributes: Record<string, unknown>) {
 }
 
 async function readRoom(connection: Connection, id: string, from: number, to: number) {
-  const raw = await connection.sendMessagePromise<Record<string, RawHistoryEntry[]>>({
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>(resolve => {
+    timer = setTimeout(() => resolve(undefined), answerMs);
+  });
+  const answer = connection.sendMessagePromise<Record<string, RawHistoryEntry[]>>({
     type: 'history/history_during_period',
     start_time: new Date(from).toISOString(),
     end_time: new Date(to).toISOString(),
@@ -45,6 +52,9 @@ async function readRoom(connection: Connection, id: string, from: number, to: nu
     no_attributes: false,
     significant_changes_only: false,
   });
+  const raw = await Promise.race([answer, late])
+    .catch(() => undefined)
+    .finally(() => clearTimeout(timer));
   // The first row is the state in force at the start and may carry the start as its time, so it proves nothing.
   return (raw?.[id] ?? []).flatMap(entry => {
     const [point] = toPoints([entry]);
@@ -72,22 +82,26 @@ export async function readPhoneLost(
     phone.map(async ({ ts, state }, i): Promise<PhoneLost | undefined> => {
       if (state !== 'not_home' || phone[i - 1]?.state !== 'home') return;
       const next = phone[i + 1];
-      const end = next?.ts ?? now;
+      const limit = ts + maxLostMs;
+      const end = Math.min(next?.ts ?? now, limit);
       const farAtLoss = isFar(fixes.filter(p => p.ts <= ts).at(-1)?.attributes, home);
       if ((next && next.state !== 'home') || end < ts + recheckMs || !closed(ts) || farAtLoss) return;
-      if (used.some(t => t >= ts - 15 * minute && t <= end)) return;
-      if (fixes.some(p => p.ts > ts && p.ts <= end && isFar(p.attributes, home))) return;
+      if (used.some(t => t >= ts - 15 * minute && t <= ts + recheckMs)) return;
 
-      const limit = ts + maxLostMs;
-      const rows = await readRoom(connection, roomId, ts - maxBleAgeMs, Math.min(end, limit)).catch(() => []);
+      const rows = await readRoom(connection, roomId, ts - maxBleAgeMs - 1000, end);
       const heardAt = (t: number) => {
         const row = rows.filter(p => p.ts <= t).at(-1);
         return !!row?.heard && t - row.ts <= maxBleAgeMs;
       };
-      if (!heardAt(ts) || !heardAt(ts + recheckMs) || rows.some(p => p.ts > ts && p.state === LANDING_AREA)) return;
+      const moves = [
+        ...used,
+        ...fixes.filter(p => isFar(p.attributes, home)).map(p => p.ts),
+        ...rows.filter(p => p.state === LANDING_AREA).map(p => p.ts),
+      ].filter(t => t > ts && t <= end);
+      if (!heardAt(ts) || !heardAt(ts + recheckMs) || moves.some(t => t <= ts + recheckMs)) return;
 
-      const lapse = gaps.find(t => t > ts && t <= Math.min(end, limit) && !rows.some(p => p.ts > t && p.heard && closed(p.ts)));
-      return { at: ts, until: lapse ?? limit, back: next?.ts };
+      const lapse = gaps.find(t => t > ts && t <= end && !rows.some(p => p.ts > t && p.heard && closed(p.ts)));
+      return { at: ts, until: lapse ?? limit, back: next?.ts, moved: moves.length > 0 };
     })
   );
   return found.filter(p => p != null);

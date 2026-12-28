@@ -6,7 +6,7 @@ import { useNowMs } from '../../hooks/useNowMs';
 import { useTrackedEntities } from '../../hooks/useTrackedEntities';
 import { APARTMENT_DOOR_OPEN_ENTITY, FRONT_DOOR_LOCK_ENTITY, YALE_OPERATOR_ENTITY } from '../../config/entities';
 import { PersonTimeline } from './PersonTimeline';
-import { readPersonHistory } from './personHistory';
+import { readPersonHistory, roomSensor } from './personHistory';
 import { isFar } from './gps';
 import { maxLostMs } from './phoneLost';
 import { PresenceContext, currentPresence, liveResident } from './presence';
@@ -21,18 +21,17 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
     .map(m => m.personEntityId)
     .join(',');
   const members = useMemo(() => HOUSEHOLD.filter(m => visible.split(',').includes(m.personEntityId)), [visible]);
-  const [data, setData] = useState<Snapshot & { visible: string; connection: typeof connection }>();
   const home = entities['zone.home']?.attributes;
-  const held = data?.people.filter(p => p.lost) ?? [];
-  const revision = [
-    ...members.map(m => m.personEntityId),
-    APARTMENT_DOOR_OPEN_ENTITY,
-    ...(held.length ? [FRONT_DOOR_LOCK_ENTITY, YALE_OPERATOR_ENTITY] : []),
-  ]
+  const revision = [...members.map(m => m.personEntityId), APARTMENT_DOOR_OPEN_ENTITY, FRONT_DOOR_LOCK_ENTITY, YALE_OPERATOR_ENTITY]
     .map(id => [entities[id]?.state, entities[id]?.last_changed].join(':'))
     .concat(String(entities['sensor.door_entry']?.attributes.decided_at))
-    .concat(held.map(p => [entities[p.roomId]?.state === LANDING_AREA, isFar(entities[p.gpsId]?.attributes, home)].join(':')))
+    .concat(
+      members
+        .filter(m => entities[m.personEntityId]?.state === 'not_home')
+        .map(m => [entities[roomSensor(m)]?.state === LANDING_AREA, isFar(entities[m.gpsEntityId]?.attributes, home)].join(':'))
+    )
     .join('|');
+  const [data, setData] = useState<Snapshot & { visible: string; connection: typeof connection }>();
   const [failed, setFailed] = useState(false);
   const [viewing, setViewing] = useState(false);
   const request = useRef<(delay: number) => void>(() => {});
@@ -71,7 +70,8 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
           const latest = person.passages.at(-1);
           if (latest?.source === 'phone' && latest.direction === 'entered' && latest.openedAt + 120000 > at)
             delay = Math.min(delay, latest.openedAt + 121000 - at);
-          if (person.lost && person.lost.until <= at && at < person.lost.at + maxLostMs) delay = Math.min(delay, 60000);
+          if (person.lost && !person.lost.moved && person.lost.until <= at && at < person.lost.at + maxLostMs)
+            delay = Math.min(delay, 60000);
         }
         if (active) {
           setData({ people, at, visible, connection });

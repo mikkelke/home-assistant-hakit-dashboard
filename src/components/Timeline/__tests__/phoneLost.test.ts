@@ -7,6 +7,7 @@ import {
   YALE_OPERATOR_ENTITY as operator,
 } from '../../../config/entities';
 import { readPersonHistory, roomSensor } from '../personHistory';
+import { currentPresence } from '../presence';
 
 const who = HOUSEHOLD[0];
 const room = roomSensor(who);
@@ -53,7 +54,7 @@ const left = (person: Awaited<ReturnType<typeof read>>) => person.passages.filte
 describe('a phone that drops off Wi-Fi indoors', () => {
   it('stays home while it lasts, without a confirmed passage', async () => {
     const person = await read();
-    expect(person.lost).toEqual({ at: minutes(0), until: minutes(480), back: undefined });
+    expect(person.lost).toEqual({ at: minutes(0), until: minutes(480), back: undefined, moved: false });
     expect(person.lastSignal).toEqual({ ts: minutes(0), state: 'not_home' });
     expect(person.passages.map(p => [p.direction, p.status])).toEqual([['entered', 'uncertain']]);
   });
@@ -70,6 +71,23 @@ describe('a phone that drops off Wi-Fi indoors', () => {
     };
     expect((await read(rows)).passages.filter(p => p.status === 'confirmed')).toEqual([]);
   });
+  it('makes no arrival of the return when someone is named at the door a minute later', async () => {
+    const rows = { ...back(100), [door]: [point(-300, 'off'), point(101, 'on'), point(101.1, 'off')] };
+    const person = await read({ ...rows, 'sensor.door_entry': [named(101, 'entered')] });
+    expect(person.passages.map(p => [p.direction, p.source])).toEqual([['entered', 'baseline']]);
+  });
+  it.each<[string, Record<string, Row[]>]>([
+    ['door', { [door]: [point(-300, 'off'), point(490, 'on'), point(491, 'off')] }],
+    ['lock', { [bolt]: [point(-300, 'locked'), point(490, 'unlocked'), point(494, 'locked')] }],
+  ])('stays not sure when the %s is used after eight hours', async (_, change) => {
+    const person = await read(change, 500);
+    expect(person.lost).toMatchObject({ until: minutes(480), moved: false });
+    expect(person.passages.map(p => p.direction)).toEqual(['entered', 'unknown']);
+  });
+  it('counts a scanner reading exactly 90 seconds old', async () => {
+    expect((await read({ [room]: [heard(-1.5), heard(3.5)] })).lost).toBeDefined();
+    expect((await read({ [room]: [heard(-1.51), heard(3.5)] })).lost).toBeUndefined();
+  });
   it('is not sure after eight hours', async () => {
     const person = await read({}, 500);
     expect(person.passages.at(-1)).toMatchObject({ openedAt: minutes(480), direction: 'unknown' });
@@ -79,7 +97,7 @@ describe('a phone that drops off Wi-Fi indoors', () => {
   it('reads the room only around the loss', async () => {
     const { queries } = await read(back(100));
     expect(queries.slice(1).map(q => [q.entity_ids, Date.parse(q.start_time), Date.parse(q.end_time)])).toEqual([
-      [[room], minutes(-1.5), minutes(100)],
+      [[room], minutes(-1.5) - 1000, minutes(100)],
     ]);
     const long = await read({}, 900);
     expect(Date.parse(long.queries[1].end_time)).toBe(minutes(480));
@@ -101,30 +119,67 @@ describe('a phone that drops off Wi-Fi indoors', () => {
   });
 });
 
+describe('ends the stay at home', () => {
+  it.each<[string, Record<string, Row[]>]>([
+    ['the phone came to the landing', { [room]: [...base[room], heard(11, 'Landing')] }],
+    ['the door opened', { [door]: [...base[door], point(11, 'on'), point(12, 'off')] }],
+    ['the lock opened', { [bolt]: [...base[bolt], point(11, 'unlocked'), point(15, 'locked')] }],
+    ['the lock was opened by hand', { [operator]: [...base[operator], point(11, 'Manual Unlock')] }],
+    [
+      'the lock was opened by hand while its operator was unavailable',
+      { [operator]: [...base[operator], point(10, 'unavailable'), point(11, 'Manual Unlock')] },
+    ],
+    ['GPS is far away', { [who.gpsEntityId]: [fix(11, 11)] }],
+  ])('when %s', async (_, change) => {
+    const person = await read(change, 20);
+    const state = (id: string, value: string) => ({
+      entity_id: id,
+      state: value,
+      attributes: {},
+      last_changed: new Date(minutes(0)).toISOString(),
+      last_updated: new Date(minutes(5)).toISOString(),
+    });
+    const [live, heardNow] = [state(who.personEntityId, 'not_home'), state(room, 'unknown')];
+    expect(currentPresence(person, live, minutes(20), heardNow, false, state(door, 'off'), state(bolt, 'locked'))).toBe('away');
+    expect(left(person)).toHaveLength(1);
+    expect(left(await read({ ...change, ...back(100) }))).toHaveLength(1);
+  });
+});
+
 describe('keeps the usual reading of a lost phone', () => {
   it.each<[string, Record<string, Row[]>]>([
     ['nothing hears it five minutes later', { [room]: [heard(-0.5), heard(3)] }],
     ['nothing heard it at the loss', { [room]: [heard(-2), heard(4.5)] }],
     ['too few scanners hear it', { [room]: [heard(-0.5), heard(4.5, 'Kitchen', 2)] }],
     ['it was on the landing', { [room]: [heard(-0.5), heard(2, 'Landing'), heard(4.5)] }],
-    ['it came to the landing later', { [room]: [...base[room], heard(50, 'Landing')] }],
     ['there is no scanner history', { [room]: [] }],
     ['the door opened before', { [door]: [...base[door], point(-14, 'on'), point(-13, 'off')] }],
-    ['the door opened after', { [door]: [...base[door], point(50, 'on'), point(51, 'off')] }],
     ['the door was open', { [door]: [point(-300, 'on')] }],
-    ['the lock opened', { [bolt]: [...base[bolt], point(50, 'unlocked'), point(54, 'locked')] }],
     ['the lock opened before', { [bolt]: [...base[bolt], point(-14, 'unlocked'), point(-10, 'locked')] }],
-    ['the lock was opened by hand', { [operator]: [...base[operator], point(50, 'Manual Unlock')] }],
     ['the lock was opened by hand before', { [operator]: [...base[operator], point(-14, 'Manual Unlock')] }],
     ['the lock was unavailable', { [bolt]: [point(-300, 'locked'), point(-20, 'unavailable')] }],
     ['there is no lock history', { [bolt]: [] }],
-    ['GPS is far away', { [who.gpsEntityId]: [fix(50, 11)] }],
     ['GPS was far away', { [who.gpsEntityId]: [fix(-60, 11)] }],
   ])('when %s', async (_, change) => {
     const person = await read(change);
     expect(person.lost).toBeUndefined();
     expect(left(person)).toHaveLength(1);
     expect(left(await read({ ...change, ...back(100) }))).toHaveLength(1);
+  });
+  it('when the scanner history never answers', async () => {
+    vi.useFakeTimers();
+    try {
+      const sendMessagePromise = vi
+        .fn()
+        .mockResolvedValueOnce(base)
+        .mockReturnValue(new Promise(() => {}));
+      const done = vi.fn();
+      void readPersonHistory({ sendMessagePromise } as unknown as Connection, [who], minutes(120), zone).then(done);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(done).toHaveBeenCalledWith([expect.objectContaining({ lost: undefined })]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('when the scanner history cannot be read', async () => {
     const sendMessagePromise = vi.fn().mockResolvedValueOnce(base).mockRejectedValue(new Error('offline'));

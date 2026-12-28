@@ -39,14 +39,16 @@ export function currentPresence(
   if (live.state === 'not_home') {
     if (far) return 'away';
     const gone = at - signal.ts;
-    // Behind a closed door a lost phone is still home. The contact can miss an opening, so only for a while.
-    if (person.doorAt < signal.ts - 15 * minute && gone < 30 * minute) return 'home';
     const { lost } = person;
-    if (lost && door?.state !== 'on' && !isUnlock(lock?.state) && room?.state !== LANDING_AREA) {
-      const closed = door?.state === 'off' && lock?.state === 'locked';
-      const held = at < lost.at + maxLostMs && (at < lost.until || heardIndoors(room, at));
-      return closed && held ? 'home' : 'uncertain';
+    if (lost && !lost.moved) {
+      if (at >= lost.at + maxLostMs) return 'uncertain';
+      if (door?.state !== 'on' && !isUnlock(lock?.state) && room?.state !== LANDING_AREA) {
+        const closed = door?.state === 'off' && lock?.state === 'locked';
+        return closed && (at < lost.until || heardIndoors(room, at)) ? 'home' : 'uncertain';
+      }
     }
+    // Behind a closed door a lost phone is still home. The contact can miss an opening, so only for a while.
+    if (!lost && person.doorAt < signal.ts - 15 * minute && gone < 30 * minute) return 'home';
     if (gone >= 5 * minute && room && ['unknown', 'not_home'].includes(room.state)) return 'away';
   }
   if (live.state === 'home' && !far && at - Math.max(person.doorAt, signal.ts) >= 15 * minute) return 'home';
