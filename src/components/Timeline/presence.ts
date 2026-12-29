@@ -31,8 +31,9 @@ export function currentPresence(person: Person, live: HassEntity | undefined, at
   if (live.state === 'not_home') {
     if (far) return 'away';
     const gone = at - signal.ts;
-    // Behind a closed door a lost phone is still home. The contact can miss an opening, so only for a while.
-    if (person.doorAt < signal.ts - 15 * minute && gone < 30 * minute) return 'home';
+    // Behind a closed door a lost phone is still home. The contact can miss an opening, so only for a while,
+    // or for as long as the phone is heard indoors.
+    if (person.doorAt < signal.ts - 15 * minute && (gone < 30 * minute || heardIndoors(room, at))) return 'home';
     if (gone >= 5 * minute && room && ['unknown', 'not_home'].includes(room.state)) return 'away';
   }
   if (live.state === 'home' && !far && at - Math.max(person.doorAt, signal.ts) >= 15 * minute) return 'home';
