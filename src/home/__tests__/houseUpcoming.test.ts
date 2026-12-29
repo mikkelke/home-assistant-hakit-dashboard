@@ -6,7 +6,6 @@ import {
   hasSheet,
   isDue,
   isUpcomingFor,
-  MAX_HOUSE_UPCOMING_ROWS,
   MAX_ROW_ITEMS,
   parseHouseUpcoming,
   type HouseUpcomingRow,
@@ -120,10 +119,10 @@ describe('parseHouseUpcoming', () => {
     expect(ids(parse([...junk, ...ROWS]))).toEqual(ids(parse(ROWS)));
   });
 
-  it('caps the rows and falls back to a plain icon', () => {
+  it('keeps all rows in publish order and falls back to a plain icon', () => {
     const many = Array.from({ length: 40 }, (_, i) => ({ id: `rain:${i}`, kind: 'rain', title: 'Rain', icon: 'javascript:x' }));
     const rows = parse(many);
-    expect(rows).toHaveLength(MAX_HOUSE_UPCOMING_ROWS);
+    expect(rows.map(row => row.id)).toEqual(many.map(row => row.id));
     expect(rows[0].icon).toBe('mdi:information-outline');
   });
 });
