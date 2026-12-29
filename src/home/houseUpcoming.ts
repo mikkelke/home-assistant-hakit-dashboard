@@ -48,9 +48,6 @@ export const hasSheet = (row: HouseUpcomingRow): boolean =>
 /** Whether the row is due: it has no time, and does not ask the next chip to pass over it (a log row). */
 export const isDue = (row: HouseUpcomingRow): boolean => row.atMs == null && !row.skipNext;
 
-/** The publisher keeps at most this many rows. */
-export const MAX_HOUSE_UPCOMING_ROWS = 30;
-
 /** The most lines an overview row lists. */
 export const MAX_ROW_ITEMS = 20;
 
@@ -124,10 +121,7 @@ export function parseHouseUpcoming(attributes: unknown, nowMs: number): HouseUpc
   const attrs = (attributes ?? {}) as Record<string, unknown>;
   const expires = typeof attrs.expires === 'string' ? Date.parse(attrs.expires) : Number.NaN;
   if (!(expires > nowMs) || !Array.isArray(attrs.rows)) return [];
-  return attrs.rows
-    .map(parseRow)
-    .filter((row): row is HouseUpcomingRow => row != null)
-    .slice(0, MAX_HOUSE_UPCOMING_ROWS);
+  return attrs.rows.map(parseRow).filter((row): row is HouseUpcomingRow => row != null);
 }
 
 const names = (row: HouseUpcomingRow, viewer: HouseEventViewer) =>
