@@ -24,6 +24,7 @@ import {
   wantsConnect,
   whoLabel,
   type BrewView,
+  staleFromS,
 } from '../view';
 
 const row = (id: string, detail: string | null, atMs: number | null, title = 'xBloom brewer rinse') => ({ id, title, detail, atMs });
@@ -454,5 +455,19 @@ describe('the Who tile', () => {
 
   it('gives each housemate a colour of their own', () => {
     expect(new Set(Object.values(PERSON_COLOURS)).size).toBe(Object.keys(PERSON_COLOURS).length);
+  });
+});
+
+describe('staleFromS', () => {
+  const live = { status: 'live', t0Ms: 0, lastFreshAtMs: 30_000, brewId: 'a' } as Parameters<typeof staleFromS>[0];
+  const state = { phase: 'brewing', link: 'connected', brewId: 'a', source: 'tablet' } as Parameters<typeof staleFromS>[1];
+
+  it('takes a silent held link as fresh, however long the machine pauses', () => {
+    expect(staleFromS(live, state)).toBeNull();
+  });
+
+  it('dates the gap from the last frame once the link is lost', () => {
+    expect(staleFromS(live, { ...state, link: 'not_connected' })).toBe(30);
+    expect(staleFromS({ ...live!, status: 'stale' }, state)).toBe(30);
   });
 });

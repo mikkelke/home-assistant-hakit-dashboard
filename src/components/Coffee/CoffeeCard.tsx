@@ -353,7 +353,7 @@ function dayLabelShort(ms: number, nowMs: number): string {
 function LiveBrew({ data, nowMs }: { data: CardData; nowMs: number }) {
   const { state, live, recipes } = data;
   const { baseline, foreign } = brewBaseline(state, data.baseline);
-  const stale = staleFromS(live, state, nowMs);
+  const stale = staleFromS(live, state);
   const paused = state.phase === 'paused';
   const power = state.source === 'power';
   const ownLive = live != null && !power && (live.brewId == null || state.brewId == null || live.brewId === state.brewId);
@@ -728,7 +728,7 @@ export function CoffeeCard({ onOpenStage }: CoffeeCardProps) {
   const { data: recent } = useCoffeeRecent(sheet === 'stats', brews?.brews[0]?.id ?? null);
   useCupAdjustSettle(state);
 
-  const view = state ? brewView(state, staleFromS(live, state, nowMs) != null) : 'idle';
+  const view = state ? brewView(state, staleFromS(live, state) != null) : 'idle';
   const brewing = view === 'live' || view === 'paused' || view === 'stale';
   const ready = view === 'ready';
   const picking = !collapsed && tab === 'brew' && !brewing;

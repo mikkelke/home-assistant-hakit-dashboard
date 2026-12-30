@@ -414,17 +414,13 @@ export function pourStartS(live: CoffeeLive | null, pour: number | null): number
   return live.pours.find(event => event.index === pour - 1)?.s ?? null;
 }
 
-/** Fresh data stopped: the second it stopped, while a brew runs without a link. */
-export function staleFromS(
-  live: CoffeeLive | null,
-  state: Pick<CoffeeState, 'phase' | 'link' | 'brewId' | 'source'>,
-  nowMs: number
-): number | null {
+/** Fresh data stopped: the second it stopped, while a brew runs without a link. A held link is silent while the
+ * machine grinds or pauses, so silence alone says nothing. */
+export function staleFromS(live: CoffeeLive | null, state: Pick<CoffeeState, 'phase' | 'link' | 'brewId' | 'source'>): number | null {
   if (!live || live.t0Ms == null || (state.phase !== 'brewing' && state.phase !== 'paused')) return null;
   if (state.source === 'power' || (live.brewId != null && state.brewId != null && live.brewId !== state.brewId)) return null;
   const fresh = live.lastFreshAtMs;
-  const lost = live.status === 'stale' || state.link !== 'connected' || (fresh != null && nowMs - fresh > 15_000);
-  if (!lost) return null;
+  if (live.status !== 'stale' && state.link === 'connected') return null;
   return fresh != null ? Math.max(0, (fresh - live.t0Ms) / 1000) : 0;
 }
 

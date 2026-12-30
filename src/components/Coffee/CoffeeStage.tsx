@@ -617,7 +617,7 @@ function legendFor(mode: BrewView, banded: boolean, n: number, planned: boolean)
 
 function StageBody({ data, mode, nowMs, phone }: { data: StageData; mode: BrewView; nowMs: number; phone: boolean }) {
   const { state, live } = data;
-  const stale = staleFromS(live, state, nowMs);
+  const stale = staleFromS(live, state);
   const usual = usualRecipe(data.recipes);
   const idle = mode === 'idle';
   const choice = useBeanChoice(data.beans, data.recipes, idle);
@@ -763,7 +763,7 @@ export default function CoffeeStage({ onClose }: CoffeeStageProps) {
   }, [connectWanted]);
 
   useCupAdjustSettle(state);
-  const staleS = state ? staleFromS(live, state, nowMs) : null;
+  const staleS = state ? staleFromS(live, state) : null;
   const mode = state ? brewView(state, staleS != null) : 'idle';
   const usualName = recipes?.usualName ?? null;
   const showWho = state != null && !phone && mode !== 'idle';
