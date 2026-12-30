@@ -143,6 +143,8 @@ const SHEET_ROW = {
   warn: 'Never run the dishwasher without the filters and the lower spray arm.',
 };
 
+const OPEN_ROW = Object.fromEntries(Object.entries(SHEET_ROW).filter(([key]) => key !== 'audience'));
+
 describe('the sheet of a maintenance row', () => {
   it('reads the Done button, the info lines, the steps and the safety note', () => {
     const [row] = parse([SHEET_ROW]);
@@ -203,6 +205,16 @@ describe('the sheet of a maintenance row', () => {
     expect(seenBy(rows, MIKKEL)).toEqual(['maint:dishwasher:filters']);
     expect(seenBy(rows, KRISTINE)).toEqual([]);
     expect(seenBy(rows, RESOLVING)).toEqual([]);
+  });
+
+  it('is seen by the users it names and by admins, and offered as next only to those it names', () => {
+    const rows = parse([{ ...OPEN_ROW, audience_users: ['Mikkel', 'Claudia'] }]);
+    expect(rows[0]).toMatchObject({ adminOnly: false, users: ['Mikkel', 'Claudia'], tapDone: true });
+    expect(seenBy(rows, MIKKEL)).toEqual([SHEET_ROW.id]);
+    expect(seenBy(rows, CLAUDIA)).toEqual([SHEET_ROW.id]);
+    expect(seenBy(rows, KRISTINE)).toEqual([]);
+    expect(seenBy(rows, RESOLVING)).toEqual([]);
+    expect([MIKKEL, CLAUDIA, KRISTINE].map(viewer => isUpcomingFor(rows[0], viewer))).toEqual([true, true, false]);
   });
 });
 
@@ -418,12 +430,11 @@ describe('who sees which row', () => {
     expect(seenBy(rows, RESOLVING)).toEqual(['rain:terrace']);
   });
 
-  it('keeps a maintenance row admin only whatever its audience says, or without one', () => {
+  it('keeps a maintenance row without an audience admin only', () => {
     const rows = parse([{ id: 'maint:x', kind: 'maint', title: 'Rober2 filter' }]);
     expect(seenBy(rows, MIKKEL)).toEqual(['maint:x']);
     expect(seenBy(rows, KRISTINE)).toEqual([]);
     expect(seenBy(rows, RESOLVING)).toEqual([]);
-    expect(seenBy(parse([{ id: 'maint:y', kind: 'maint', title: 'X', audience_users: ['Kristine'] }]), KRISTINE)).toEqual([]);
   });
 
   it('restricts a personal task in Now, room badges and Next to its exact HA account', () => {

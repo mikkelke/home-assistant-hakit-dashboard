@@ -18,7 +18,7 @@ export interface HouseUpcomingRow {
   chip: string | null;
   /** HA area id a tap opens; null when no room owns the row. */
   areaId: string | null;
-  /** Only admins see it: every `maint` row, whatever its audience says. */
+  /** Only admins see it: a row for admins, and a `maint` row that names nobody. */
   adminOnly: boolean;
   /** A maintenance row restricted to a particular HA account, including among admins. */
   userId: string | null;
@@ -26,7 +26,7 @@ export interface HouseUpcomingRow {
   users: string[] | null;
   /** The next chip passes over it (`next: "skip"`): a row timed at now that can stay so for days. */
   skipNext: boolean;
-  /** A maintenance row an admin closes with a Done button (`done: "tap"`). */
+  /** A maintenance row with a Done button (`done: "tap"`), for admins and the users it names. */
   tapDone: boolean;
   /** The short lines of its sheet: the interval, when it was last done. */
   info: string[];
@@ -89,8 +89,8 @@ function parseRow(raw: unknown): HouseUpcomingRow | null {
     return null;
   }
   if (listed && (!users?.length || users.length !== listed.length)) return null;
-  const adminOnly = kind === 'maint' || row.audience === 'admin';
-  // Only a maintenance row, which only admins see, has a sheet.
+  const adminOnly = row.audience === 'admin' || (kind === 'maint' && !users);
+  // Only a maintenance row has a sheet.
   const sheet = kind === 'maint';
   return {
     id,

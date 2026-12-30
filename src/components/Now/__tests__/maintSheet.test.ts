@@ -133,6 +133,22 @@ describe('the sheet of a maintenance row', () => {
 });
 
 describe('the Done button', () => {
+  it('goes through the coffee script for a named user who is not an admin, and so does Undo', async () => {
+    const row = parse({ ...without('audience'), id: 'maint:coffee:rinse', audience_users: ['Mikkel', 'Claudia'] });
+    const call = (action: string) => ({
+      type: 'call_service',
+      domain: 'script',
+      service: 'coffee_maintenance',
+      service_data: { row: 'maint:coffee:rinse', action },
+    });
+    await open(row, false);
+    await press('Done');
+    await press('Yes, done');
+    expect(sent()).toEqual([call('done')]);
+    await press('Undo');
+    expect(sent()).toEqual([call('done'), call('undo')]);
+  });
+
   it('asks before it fires, and Cancel fires nothing', async () => {
     await open(parse(FILTERS));
     expect(button('Yes, done')).toBeUndefined();

@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { useHass } from '@hakit/core';
 import { Icon } from '@iconify/react';
 import type { HouseUpcomingRow } from '../../home/houseUpcoming';
-import { fireHaEvent } from '../../utils/haEvents';
+import { fireHaEvent, runScript } from '../../utils/haEvents';
 import { ApplianceSheet } from '../Appliance';
 import '../Appliance/Appliance.css';
 import { plantPhoto } from './plantPhotos';
@@ -14,6 +14,9 @@ import './MaintSheet.css';
 /** The events HouseUpcoming listens for, with the row's id as `row`. HA lets only an admin fire them. */
 export const DONE_EVENT = 'house_upcoming_done';
 export const UNDO_EVENT = 'house_upcoming_undo';
+
+/** Fires the same events for a user a coffee row names, who may run a script but not fire an event. */
+const NAMED_USER_SCRIPT = 'coffee_maintenance';
 
 /** idle: the Done button. confirm: asked once more, so a stray tap changes nothing. sending and undoing: the
  * request is on its way. done: it went through, and logged tasks offer Undo. */
@@ -44,7 +47,7 @@ function GenericMaintSheet({ row, isAdmin, onClose, soil }: MaintSheetProps) {
   const [failed, setFailed] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const guideId = useId();
-  const canDone = isAdmin && row.tapDone;
+  const canDone = row.tapDone && (isAdmin || row.users != null);
   const photo = row.photo ? plantPhoto(row.photo) : undefined;
   const [openedMs] = useState(() => Date.now());
 
@@ -52,7 +55,8 @@ function GenericMaintSheet({ row, isAdmin, onClose, soil }: MaintSheetProps) {
     setPhase(going);
     setFailed(false);
     try {
-      await fireHaEvent(connection, event, { row: row.id });
+      if (isAdmin) await fireHaEvent(connection, event, { row: row.id });
+      else await runScript(connection, NAMED_USER_SCRIPT, { row: row.id, action: event === DONE_EVENT ? 'done' : 'undo' });
       setPhase(arrived);
     } catch {
       setPhase(back);
