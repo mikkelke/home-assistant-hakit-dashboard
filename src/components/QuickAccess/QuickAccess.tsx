@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback, useRef, lazy } from 'react';
+import { useState, useMemo, useEffect, useCallback, lazy } from 'react';
 import { Icon } from '@iconify/react';
 import { useHass } from '@hakit/core';
 import type { HassEntities, CallServiceFunction } from '../../types';
@@ -34,6 +34,7 @@ import { availablePhonePlayer, isPhonePlayer } from '../../home/household';
 import { useTrackedEntities } from '../../hooks/useTrackedEntities';
 import { onIdle } from '../../utils/idle';
 import { useApartmentLock } from '../../hooks/useApartmentLock';
+import { DOOR_ICON, useDoorPress } from '../../hooks/useDoorPress';
 import type { OpenNow } from '../../utils/navigation';
 import { trackUiTap } from '../../utils/trackUiTap';
 import { RequestSheet, RequestTile, useRequestAccess } from '../Request';
@@ -479,55 +480,47 @@ export function QuickAccess({ hassUrl, callService, onOpenNow }: QuickAccessProp
   // one interaction everywhere, no press-and-hold anywhere in this app). The full panel moved
   // one step back: the popover's last button opens it, since the doors are what you actually
   // came for. Doors are one tap each, same rule as the Access card's collapsed row.
-  const [doorFired, setDoorFired] = useState<string | null>(null);
-  const firedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (firedTimer.current) clearTimeout(firedTimer.current);
-    },
-    []
-  );
+  const door = useDoorPress(entities);
 
   const frontLock = entities?.['lock.intercomproxy_front_door'];
   const backLock = entities?.['lock.intercomproxy_back_door'];
   const aptLock = useApartmentLock(entities, !!callService);
 
-  const fireDoor = useCallback(
-    (entityId: string, lockEntity: typeof frontLock) => {
-      if (!callService) return;
-      if (entityId === 'lock.intercomproxy_front_door') {
-        // Front street door: ABB button press, not a lock service - see FRONT_DOOR_ABB_BUTTON above.
-        callService({ domain: 'button', service: 'press', target: { entity_id: FRONT_DOOR_ABB_BUTTON } });
-      } else {
-        const supported = Number(lockEntity?.attributes?.supported_features ?? 0);
-        const service = (supported & 1) !== 0 ? 'open' : 'unlock';
-        callService({ domain: 'lock', service, target: { entity_id: entityId } });
-      }
-      trackUiTap(DOOR_UI[entityId]);
-      setDoorFired(entityId);
-      if (firedTimer.current) clearTimeout(firedTimer.current);
-      firedTimer.current = setTimeout(() => setDoorFired(null), 2000);
-    },
-    [callService]
-  );
+  const fireDoor = (entityId: string, lockEntity: typeof frontLock) => {
+    if (!callService) return;
+    if (entityId === 'lock.intercomproxy_front_door') {
+      // Front street door: ABB button press, not a lock service - see FRONT_DOOR_ABB_BUTTON above.
+      callService({ domain: 'button', service: 'press', target: { entity_id: FRONT_DOOR_ABB_BUTTON } });
+    } else {
+      const supported = Number(lockEntity?.attributes?.supported_features ?? 0);
+      const service = (supported & 1) !== 0 ? 'open' : 'unlock';
+      callService({ domain: 'lock', service, target: { entity_id: entityId } });
+    }
+    trackUiTap(DOOR_UI[entityId]);
+    door.pressed(entityId);
+  };
 
   const toggleApartmentLock = async () => {
     const service = await aptLock.send();
     if (service) trackUiTap('qa.doors.lock', service);
   };
 
-  const qaDoorBtn = (id: string, lock: typeof frontLock, letter: string, label: string) => (
-    <button
-      type='button'
-      className={`qa-door ${doorFired === id ? 'is-done' : ''}`}
-      onClick={() => fireDoor(id, lock)}
-      aria-label={label}
-      title={label}
-    >
-      <Icon icon={doorFired === id ? 'mdi:check' : 'mdi:door-open'} />
-      {doorFired !== id && <span className='qa-door-tag'>{letter}</span>}
-    </button>
-  );
+  const qaDoorBtn = (id: string, lock: typeof frontLock, letter: string, label: string) => {
+    const phase = door.phase(id);
+    return (
+      <button
+        type='button'
+        className={`qa-door ${phase === 'open' ? 'is-done' : ''}`}
+        onClick={() => fireDoor(id, lock)}
+        aria-busy={phase === 'waiting'}
+        aria-label={label}
+        title={label}
+      >
+        <Icon icon={DOOR_ICON[phase]} />
+        {phase === 'idle' && <span className='qa-door-tag'>{letter}</span>}
+      </button>
+    );
+  };
 
   return (
     <>

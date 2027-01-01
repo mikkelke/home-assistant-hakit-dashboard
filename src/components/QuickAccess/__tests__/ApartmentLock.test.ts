@@ -248,6 +248,31 @@ for (const surface of ['quick access', 'intercom'] as const) {
       expect(button().querySelector('[data-icon="mdi:check"]')).toBeNull();
     });
 
+    it('shows the check only once the building door has answered', async () => {
+      const doors = (state: string) => ({
+        ...world('locked', 'locked'),
+        'lock.intercomproxy_back_door': entity('lock.intercomproxy_back_door', state),
+      });
+      const back = () => document.querySelector<HTMLButtonElement>('[aria-label="Open the back building door"]')!;
+      const icon = () => back().querySelector('[data-icon]')?.getAttribute('data-icon');
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        await show(doors('locked'));
+        act(() => back().click());
+        expect(icon()).toBe('mdi:lock-clock');
+        expect(back().disabled).toBe(false);
+        await show(doors('unlocking'));
+        expect(icon()).toBe('mdi:check');
+        await show(doors('locked'));
+        expect(icon()).toBe('mdi:door-open');
+        act(() => back().click());
+        act(() => void vi.advanceTimersByTime(6000));
+        expect(icon()).toBe('mdi:door-open');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('keeps the two building-door command identities unchanged', async () => {
       await show({
         ...world('locked', 'locked'),

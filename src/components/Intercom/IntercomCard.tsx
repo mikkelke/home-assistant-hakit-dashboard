@@ -4,6 +4,7 @@ import type { HassEntities, CallServiceFunction } from '../../types';
 import { APARTMENT_DOOR_OPEN_ENTITY, resolveHallwayDoorSensorId } from '../../config/entities';
 import { useLocalStorageBoolean, useTouchScrollSlopGuard } from '../../hooks';
 import { useApartmentLock } from '../../hooks/useApartmentLock';
+import { DOOR_ICON, useDoorPress } from '../../hooks/useDoorPress';
 import { LazyBoundary } from '../Lazy/LazyBoundary';
 import { useGuestAccess } from '../GuestCodes/useGuestAccess';
 import { fetchDoorbellIndex, formatRingTime, type DoorbellImage } from './doorbellArchive';
@@ -26,8 +27,6 @@ interface IntercomCardProps {
 
 /** How long the apartment may sit unlocked before the card says so out loud. */
 const UNLOCKED_ALERT_MINUTES = 10;
-/** How long a fired door shows its green check instead of its own icon. */
-const FIRED_FLASH_MS = 2000;
 /** When to re-read the ring archive after a ring ends. The bridge archives at EPISODE-CLOSE,
  * a measured ring+75 s across every episode 2026-08-28..30; the later two catch an episode
  * that re-rings extended past that, and cost one 14 kB fetch each. */
@@ -57,21 +56,7 @@ export function IntercomCard({ entities, callService, showHeader = false, onUiTa
   const topSlop = useTouchScrollSlopGuard();
   const [guestCodesOpen, setGuestCodesOpen] = useState(false);
   const guestRole = useGuestAccess();
-  // Which door just fired - shows a green check for FIRED_FLASH_MS so a tap answers itself
-  // without a toast (user 2026-07-31: the doors must work from the collapsed row).
-  const [fired, setFired] = useState<string | null>(null);
-  const firedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (firedTimer.current) clearTimeout(firedTimer.current);
-    },
-    []
-  );
-  const flashFired = (id: string) => {
-    setFired(id);
-    if (firedTimer.current) clearTimeout(firedTimer.current);
-    firedTimer.current = setTimeout(() => setFired(null), FIRED_FLASH_MS);
-  };
+  const door = useDoorPress(entities);
 
   // "Who rang" archive: the AbbWelcomeBridge keeps one snapshot per ring episode in HA's
   // private media folder (doorbellArchive.ts). The archive only exists after the first
@@ -221,7 +206,7 @@ export function IntercomCard({ entities, callService, showHeader = false, onUiTa
         onClick={e => {
           e.stopPropagation();
           pulseUnlock(ringing.id, ringing.lock);
-          flashFired(ringing.id);
+          door.pressed(ringing.id);
           onUiTap?.('let_in', ringing.name);
         }}
       >
@@ -233,21 +218,25 @@ export function IntercomCard({ entities, callService, showHeader = false, onUiTa
   // Quick doors: the whole point of the collapsed row. All three are a single tap - tap/hold
   // must not be mixed (user 2026-07-31) - and the row stops its own clicks from collapsing
   // the card. The lock's icon carries the lock state; the building doors carry F/B tags.
-  const quickDoor = (id: string, lock: typeof frontLock, letter: string, label: string) => (
-    <button
-      type='button'
-      className={`access-quick-btn ${fired === id ? 'is-done' : ''}`}
-      onClick={() => {
-        pulseUnlock(id, lock);
-        flashFired(id);
-      }}
-      aria-label={label}
-      title={label}
-    >
-      <Icon icon={fired === id ? 'mdi:check' : 'mdi:door-open'} aria-hidden='true' />
-      {fired !== id && <span className='access-quick-tag'>{letter}</span>}
-    </button>
-  );
+  const quickDoor = (id: string, lock: typeof frontLock, letter: string, label: string) => {
+    const phase = door.phase(id);
+    return (
+      <button
+        type='button'
+        className={`access-quick-btn ${phase === 'open' ? 'is-done' : ''}`}
+        onClick={() => {
+          pulseUnlock(id, lock);
+          door.pressed(id);
+        }}
+        aria-busy={phase === 'waiting'}
+        aria-label={label}
+        title={label}
+      >
+        <Icon icon={DOOR_ICON[phase]} aria-hidden='true' />
+        {phase === 'idle' && <span className='access-quick-tag'>{letter}</span>}
+      </button>
+    );
+  };
 
   const quickDoors = (
     <span className='access-quick' onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()} role='presentation'>
