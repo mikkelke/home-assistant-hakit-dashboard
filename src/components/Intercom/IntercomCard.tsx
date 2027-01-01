@@ -230,7 +230,7 @@ export function IntercomCard({ entities, callService, showHeader = false, onUiTa
         title={label}
       >
         <Icon icon={icon} aria-hidden='true' />
-        {phase === 'idle' && <span className='access-quick-tag'>{letter}</span>}
+        {phase !== 'answered' && <span className='access-quick-tag'>{letter}</span>}
       </button>
     );
   };
@@ -309,7 +309,7 @@ export function IntercomCard({ entities, callService, showHeader = false, onUiTa
                 <div className='access-door'>
                   <button
                     type='button'
-                    className='access-ibtn access-ibtn--sm'
+                    className={`access-ibtn access-ibtn--sm ${frontDoor.phase === 'answered' ? 'is-done' : ''}`}
                     onClick={() => {
                       pulseUnlock(frontLockId, frontLock);
                       onUiTap?.('front');
@@ -326,7 +326,7 @@ export function IntercomCard({ entities, callService, showHeader = false, onUiTa
                 <div className='access-door'>
                   <button
                     type='button'
-                    className='access-ibtn access-ibtn--sm'
+                    className={`access-ibtn access-ibtn--sm ${backDoor.phase === 'answered' ? 'is-done' : ''}`}
                     onClick={() => {
                       pulseUnlock(backLockId, backLock);
                       onUiTap?.('back');

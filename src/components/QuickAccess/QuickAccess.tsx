@@ -518,7 +518,7 @@ export function QuickAccess({ hassUrl, callService, onOpenNow }: QuickAccessProp
         title={label}
       >
         <Icon icon={icon} />
-        {phase === 'idle' && <span className='qa-door-tag'>{letter}</span>}
+        {phase !== 'answered' && <span className='qa-door-tag'>{letter}</span>}
       </button>
     );
   };
