@@ -4,6 +4,7 @@ import type { HassEntities, CallServiceFunction } from '../../types';
 import { APARTMENT_DOOR_OPEN_ENTITY, resolveHallwayDoorSensorId } from '../../config/entities';
 import { useLocalStorageBoolean, useTouchScrollSlopGuard } from '../../hooks';
 import { useApartmentLock } from '../../hooks/useApartmentLock';
+import { useDoorPress } from '../../hooks/useDoorPress';
 import { LazyBoundary } from '../Lazy/LazyBoundary';
 import { useGuestAccess } from '../GuestCodes/useGuestAccess';
 import { fetchDoorbellIndex, formatRingTime, type DoorbellImage } from './doorbellArchive';
@@ -26,8 +27,6 @@ interface IntercomCardProps {
 
 /** How long the apartment may sit unlocked before the card says so out loud. */
 const UNLOCKED_ALERT_MINUTES = 10;
-/** How long a fired door shows its green check instead of its own icon. */
-const FIRED_FLASH_MS = 2000;
 /** When to re-read the ring archive after a ring ends. The bridge archives at EPISODE-CLOSE,
  * a measured ring+75 s across every episode 2026-08-28..30; the later two catch an episode
  * that re-rings extended past that, and cost one 14 kB fetch each. */
@@ -57,22 +56,6 @@ export function IntercomCard({ entities, callService, showHeader = false, onUiTa
   const topSlop = useTouchScrollSlopGuard();
   const [guestCodesOpen, setGuestCodesOpen] = useState(false);
   const guestRole = useGuestAccess();
-  // Which door just fired - shows a green check for FIRED_FLASH_MS so a tap answers itself
-  // without a toast (user 2026-07-31: the doors must work from the collapsed row).
-  const [fired, setFired] = useState<string | null>(null);
-  const firedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (firedTimer.current) clearTimeout(firedTimer.current);
-    },
-    []
-  );
-  const flashFired = (id: string) => {
-    setFired(id);
-    if (firedTimer.current) clearTimeout(firedTimer.current);
-    firedTimer.current = setTimeout(() => setFired(null), FIRED_FLASH_MS);
-  };
-
   // "Who rang" archive: the AbbWelcomeBridge keeps one snapshot per ring episode in HA's
   // private media folder (doorbellArchive.ts). The archive only exists after the first
   // ring, so until then the Doorbell row stays hidden; a failed read leaves it as it was.
@@ -122,6 +105,8 @@ export function IntercomCard({ entities, callService, showHeader = false, onUiTa
   const autoOpenId = 'input_boolean.auto_open_intercom';
   const frontLockId = 'lock.intercomproxy_front_door';
   const backLockId = 'lock.intercomproxy_back_door';
+  const frontDoor = useDoorPress(entities, frontLockId);
+  const backDoor = useDoorPress(entities, backLockId);
   const aptDoorSensorId = resolveHallwayDoorSensorId(entities) ?? APARTMENT_DOOR_OPEN_ENTITY;
 
   const autoOpen = entities?.[autoOpenId];
@@ -171,6 +156,7 @@ export function IntercomCard({ entities, callService, showHeader = false, onUiTa
 
   const pulseUnlock = (entityId: string, lockEntity?: { state: string; attributes?: Record<string, unknown> }) => {
     if (!callService) return;
+    (entityId === frontLockId ? frontDoor : backDoor).pressed();
     if (entityId === frontLockId) {
       // Front street door: ABB button press, not a lock service - see FRONT_DOOR_ABB_BUTTON above.
       callService({
@@ -221,7 +207,6 @@ export function IntercomCard({ entities, callService, showHeader = false, onUiTa
         onClick={e => {
           e.stopPropagation();
           pulseUnlock(ringing.id, ringing.lock);
-          flashFired(ringing.id);
           onUiTap?.('let_in', ringing.name);
         }}
       >
@@ -233,21 +218,22 @@ export function IntercomCard({ entities, callService, showHeader = false, onUiTa
   // Quick doors: the whole point of the collapsed row. All three are a single tap - tap/hold
   // must not be mixed (user 2026-07-31) - and the row stops its own clicks from collapsing
   // the card. The lock's icon carries the lock state; the building doors carry F/B tags.
-  const quickDoor = (id: string, lock: typeof frontLock, letter: string, label: string) => (
-    <button
-      type='button'
-      className={`access-quick-btn ${fired === id ? 'is-done' : ''}`}
-      onClick={() => {
-        pulseUnlock(id, lock);
-        flashFired(id);
-      }}
-      aria-label={label}
-      title={label}
-    >
-      <Icon icon={fired === id ? 'mdi:check' : 'mdi:door-open'} aria-hidden='true' />
-      {fired !== id && <span className='access-quick-tag'>{letter}</span>}
-    </button>
-  );
+  const quickDoor = (id: string, lock: typeof frontLock, letter: string, label: string) => {
+    const { phase, icon } = id === frontLockId ? frontDoor : backDoor;
+    return (
+      <button
+        type='button'
+        className={`access-quick-btn ${phase === 'answered' ? 'is-done' : ''}`}
+        onClick={() => pulseUnlock(id, lock)}
+        aria-busy={phase === 'waiting'}
+        aria-label={label}
+        title={label}
+      >
+        <Icon icon={icon} aria-hidden='true' />
+        {phase !== 'answered' && <span className='access-quick-tag'>{letter}</span>}
+      </button>
+    );
+  };
 
   const quickDoors = (
     <span className='access-quick' onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()} role='presentation'>
@@ -323,14 +309,15 @@ export function IntercomCard({ entities, callService, showHeader = false, onUiTa
                 <div className='access-door'>
                   <button
                     type='button'
-                    className='access-ibtn access-ibtn--sm'
+                    className={`access-ibtn access-ibtn--sm ${frontDoor.phase === 'answered' ? 'is-done' : ''}`}
                     onClick={() => {
                       pulseUnlock(frontLockId, frontLock);
                       onUiTap?.('front');
                     }}
+                    aria-busy={frontDoor.phase === 'waiting'}
                     aria-label='Open the front building door'
                   >
-                    <Icon icon='mdi:door-open' aria-hidden='true' />
+                    <Icon icon={frontDoor.icon} aria-hidden='true' />
                   </button>
                   <span className='access-door-label'>front</span>
                 </div>
@@ -339,14 +326,15 @@ export function IntercomCard({ entities, callService, showHeader = false, onUiTa
                 <div className='access-door'>
                   <button
                     type='button'
-                    className='access-ibtn access-ibtn--sm'
+                    className={`access-ibtn access-ibtn--sm ${backDoor.phase === 'answered' ? 'is-done' : ''}`}
                     onClick={() => {
                       pulseUnlock(backLockId, backLock);
                       onUiTap?.('back');
                     }}
+                    aria-busy={backDoor.phase === 'waiting'}
                     aria-label='Open the back building door'
                   >
-                    <Icon icon='mdi:door-open' aria-hidden='true' />
+                    <Icon icon={backDoor.icon} aria-hidden='true' />
                   </button>
                   <span className='access-door-label'>back</span>
                 </div>

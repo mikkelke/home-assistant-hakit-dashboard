@@ -248,6 +248,40 @@ for (const surface of ['quick access', 'intercom'] as const) {
       expect(button().querySelector('[data-icon="mdi:check"]')).toBeNull();
     });
 
+    it('shows the check only once the pressed building door has answered', async () => {
+      const doors = (front: string, back: string) => ({
+        ...world('locked', 'locked'),
+        'lock.intercomproxy_front_door': entity('lock.intercomproxy_front_door', front),
+        'lock.intercomproxy_back_door': entity('lock.intercomproxy_back_door', back),
+      });
+      const press = (side: string) =>
+        act(() => document.querySelector<HTMLButtonElement>(`[aria-label="Open the ${side} building door"]`)!.click());
+      const icon = (side: string) =>
+        document.querySelector(`[aria-label="Open the ${side} building door"] [data-icon]`)?.getAttribute('data-icon');
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        await show(doors('locked', 'locked'));
+        press('back');
+        press('front');
+        expect([icon('front'), icon('back')]).toEqual(['mdi:lock-clock', 'mdi:lock-clock']);
+        await update(doors('unlocking', 'locked'));
+        expect([icon('front'), icon('back')]).toEqual(['mdi:check', 'mdi:lock-clock']);
+        act(() => void vi.advanceTimersByTime(5000));
+        press('back');
+        expect(callService).toHaveBeenCalledTimes(3);
+        act(() => void vi.advanceTimersByTime(5000));
+        expect(icon('back')).toBe('mdi:lock-clock');
+        await update(doors('locked', 'unlocking'));
+        expect([icon('front'), icon('back')]).toEqual(['mdi:door-open', 'mdi:check']);
+        await update(doors('locked', 'locked'));
+        press('back');
+        act(() => void vi.advanceTimersByTime(6000));
+        expect(icon('back')).toBe('mdi:door-open');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('keeps the two building-door command identities unchanged', async () => {
       await show({
         ...world('locked', 'locked'),
