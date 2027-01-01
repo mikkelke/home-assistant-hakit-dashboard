@@ -4,14 +4,12 @@ import type { HassEntities } from '../types';
 /** Covers the slowest route to an open building door: a lost first command and the other route after it. */
 const ANSWER_WAIT_MS = 6000;
 
-export type DoorPhase = 'idle' | 'waiting' | 'open';
+const DOOR_ICON = { idle: 'mdi:door-open', waiting: 'mdi:lock-clock', answered: 'mdi:check' };
 
-/** A building door reports `unlocking` only when its controller has answered on the bus. */
-const isOpening = (entities: HassEntities, id: string) => ['unlocking', 'unlocked'].includes(entities?.[id]?.state);
-
-/** What a building-door button shows: waiting from the press until the door answers, open while it does. */
-export function useDoorPress(entities: HassEntities) {
-  const [waiting, setWaiting] = useState<string | null>(null);
+/** What a building door's button shows: waiting from the press until the door's controller answers on the bus, which
+ * the lock reports as `unlocking`. A second press while it is still `unlocking` gives no new state change. */
+export function useDoorPress(entities: HassEntities, id: string) {
+  const [waiting, setWaiting] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
     () => () => {
@@ -19,15 +17,14 @@ export function useDoorPress(entities: HassEntities) {
     },
     []
   );
-  if (waiting && isOpening(entities, waiting)) setWaiting(null);
+  const answered = ['unlocking', 'unlocked'].includes(entities?.[id]?.state);
+  if (waiting && answered) setWaiting(false);
 
-  const pressed = (id: string) => {
-    setWaiting(id);
+  const pressed = () => {
+    setWaiting(true);
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setWaiting(null), ANSWER_WAIT_MS);
+    timer.current = setTimeout(() => setWaiting(false), ANSWER_WAIT_MS);
   };
-  const phase = (id: string): DoorPhase => (isOpening(entities, id) ? 'open' : waiting === id ? 'waiting' : 'idle');
-  return { pressed, phase };
+  const phase: keyof typeof DOOR_ICON = answered ? 'answered' : waiting ? 'waiting' : 'idle';
+  return { pressed, phase, icon: DOOR_ICON[phase] };
 }
-
-export const DOOR_ICON: Record<DoorPhase, string> = { idle: 'mdi:door-open', waiting: 'mdi:lock-clock', open: 'mdi:check' };

@@ -248,26 +248,35 @@ for (const surface of ['quick access', 'intercom'] as const) {
       expect(button().querySelector('[data-icon="mdi:check"]')).toBeNull();
     });
 
-    it('shows the check only once the building door has answered', async () => {
-      const doors = (state: string) => ({
+    it('shows the check only once the pressed building door has answered', async () => {
+      const doors = (front: string, back: string) => ({
         ...world('locked', 'locked'),
-        'lock.intercomproxy_back_door': entity('lock.intercomproxy_back_door', state),
+        'lock.intercomproxy_front_door': entity('lock.intercomproxy_front_door', front),
+        'lock.intercomproxy_back_door': entity('lock.intercomproxy_back_door', back),
       });
-      const back = () => document.querySelector<HTMLButtonElement>('[aria-label="Open the back building door"]')!;
-      const icon = () => back().querySelector('[data-icon]')?.getAttribute('data-icon');
+      const press = (side: string) =>
+        act(() => document.querySelector<HTMLButtonElement>(`[aria-label="Open the ${side} building door"]`)!.click());
+      const icon = (side: string) =>
+        document.querySelector(`[aria-label="Open the ${side} building door"] [data-icon]`)?.getAttribute('data-icon');
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
       try {
-        await show(doors('locked'));
-        act(() => back().click());
-        expect(icon()).toBe('mdi:lock-clock');
-        expect(back().disabled).toBe(false);
-        await show(doors('unlocking'));
-        expect(icon()).toBe('mdi:check');
-        await show(doors('locked'));
-        expect(icon()).toBe('mdi:door-open');
-        act(() => back().click());
+        await show(doors('locked', 'locked'));
+        press('back');
+        press('front');
+        expect([icon('front'), icon('back')]).toEqual(['mdi:lock-clock', 'mdi:lock-clock']);
+        await update(doors('unlocking', 'locked'));
+        expect([icon('front'), icon('back')]).toEqual(['mdi:check', 'mdi:lock-clock']);
+        act(() => void vi.advanceTimersByTime(5000));
+        press('back');
+        expect(callService).toHaveBeenCalledTimes(3);
+        act(() => void vi.advanceTimersByTime(5000));
+        expect(icon('back')).toBe('mdi:lock-clock');
+        await update(doors('locked', 'unlocking'));
+        expect([icon('front'), icon('back')]).toEqual(['mdi:door-open', 'mdi:check']);
+        await update(doors('locked', 'locked'));
+        press('back');
         act(() => void vi.advanceTimersByTime(6000));
-        expect(icon()).toBe('mdi:door-open');
+        expect(icon('back')).toBe('mdi:door-open');
       } finally {
         vi.useRealTimers();
       }
