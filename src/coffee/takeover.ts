@@ -1,7 +1,7 @@
-/** When the wine-fridge tablet opens the coffee stage by itself, and when it goes back. Only a brew started on the
- * machine itself, while nobody has touched the tablet for 2 min, takes it over; it returns 5 min after the cup is
- * picked up, and only if nobody has touched it since. A machine waking up never counts. Pure. */
-import type { BrewSource, CoffeePhase } from './state';
+/** When the wine-fridge tablet opens the coffee stage by itself, and when it goes back. A brew started on the
+ * tablet always opens it, one started anywhere else only while nobody has touched the tablet for 2 min; it returns 5 min
+ * after the cup is picked up, and only if nobody has touched it since. A machine waking up, or a brew only the plug saw, never counts. Pure. */
+import { isBrewing, type BrewSource, type CoffeePhase } from './state';
 
 export const TAKEOVER_UNTOUCHED_MS = 120_000;
 export const TAKEOVER_RETURN_MS = 300_000;
@@ -61,7 +61,7 @@ export function returnDueAtMs(memo: TakeoverMemo): number | null {
   return memo.active?.endedAtMs != null ? memo.active.endedAtMs + TAKEOVER_RETURN_MS : null;
 }
 
-/** One look at the tablet: takes a new machine brew over, notes when the brew ends, and goes back once that is 5 min
+/** One look at the tablet: opens the stage once a new brew runs, notes when the brew ends, and goes back once that is 5 min
  * ago. A pointer since the takeover, or the stage closed some other way, drops it. */
 export function stepTakeover(memo: TakeoverMemo, input: TakeoverInput): TakeoverStep {
   let { seenBrewId, active } = memo;
@@ -70,11 +70,13 @@ export function stepTakeover(memo: TakeoverMemo, input: TakeoverInput): Takeover
   const closed = !input.onStage && input.nowMs - (active?.atMs ?? input.nowMs) > TAKEOVER_SETTLE_MS;
   if (active && (input.lastPointerMs > active.atMs || closed)) active = null;
 
-  if (input.brewId && input.brewId !== seenBrewId) {
+  // A start has its id before the machine runs, and a brew the plug saw keeps its id once the machine confirms it: both
+  // are looked at again then.
+  const unconfirmed = input.phase === 'awaiting_cup' || input.phase === 'starting' || input.source === 'power';
+  if (input.brewId && !unconfirmed && input.brewId !== seenBrewId) {
     seenBrewId = input.brewId;
-    const untouched = input.nowMs - input.lastPointerMs >= TAKEOVER_UNTOUCHED_MS;
-    const brewing = input.phase === 'grinding' || input.phase === 'brewing';
-    if (!active && input.source === 'machine' && brewing && !input.onStage && untouched) {
+    const free = input.source === 'tablet' || input.nowMs - input.lastPointerMs >= TAKEOVER_UNTOUCHED_MS;
+    if (!active && isBrewing(input.phase) && !input.onStage && free) {
       active = { brewId: input.brewId, atMs: input.nowMs, returnTo: 'back', endedAtMs: null };
       action = 'open';
     } else if (active) {

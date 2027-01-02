@@ -390,6 +390,10 @@ export function waterCups(state: TankLevel, recipe: Pick<Recipe, 'totalMl'> | nu
 export const pausedForWater = (state: Pick<CoffeeState, 'phase' | 'fault'>): boolean =>
   state.phase === 'paused' && state.fault === 'no_water';
 
+/** Whether the tank was registered as filled since this brew started, and has not run dry since. */
+export const filledSinceStart = (state: Pick<CoffeeState, 'tankFilledAtMs' | 'tankLeftMl' | 'startedAtMs'>): boolean =>
+  state.tankFilledAtMs != null && state.startedAtMs != null && state.tankFilledAtMs >= state.startedAtMs && state.tankLeftMl !== 0;
+
 /** The tank on the idle view, in words: "≈ 2 cups" of the usual, "under a cup" once the usual no longer fits. */
 export function waterLine(state: TankLevel, usual: Pick<Recipe, 'totalMl'> | null): { text: string; low: boolean } {
   if (state.tankLeftMl == null) return { text: 'unknown', low: false };

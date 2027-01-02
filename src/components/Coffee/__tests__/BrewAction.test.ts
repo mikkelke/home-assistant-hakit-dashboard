@@ -1009,3 +1009,11 @@ describe('a tea picked on the Recipes tab', () => {
     expect(starts()).toEqual([{ variant: 'other', recipe_id: 't2' }]);
   });
 });
+
+it.each(['brewing', 'ready', 'picked_up', 'stopped'] as const)('the stage shows a fill as registered under %s', phase => {
+  place(phase, { started_at: '2026-12-04T07:20:00Z', tank_filled_at: '2026-12-04T07:25:10Z', tank_left_ml: '946' });
+  VIEWS.stage();
+  const button = document.querySelector('.coffee-water-fill') as HTMLButtonElement;
+  expect(button.getAttribute('aria-label')).toBe('Water tank, fill registered');
+  expect(button.disabled).toBe(true);
+});

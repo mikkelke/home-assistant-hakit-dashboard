@@ -40,6 +40,7 @@ import {
   brewView,
   deltaTone,
   faultView,
+  filledSinceStart,
   linkView,
   liveVerdict,
   pausedForWater,
@@ -133,24 +134,27 @@ function Metric({
   value,
   unit,
   className = '',
-  canFill = false,
+  fill,
 }: {
   label: string;
   value: number | null;
   unit: string;
   className?: string;
-  canFill?: boolean;
+  /** The button that registers a tank fill, beside the water reading. */
+  fill?: ReactNode;
 }) {
   return (
-    <Tile label={label} className={`cs-metric ${className}${canFill ? ' cs-water-action' : ''}`}>
+    <Tile label={label} className={`cs-metric ${className}${fill ? ' cs-water-action' : ''}`}>
       <div className='cs-mid'>
         {value == null ? '—' : Math.round(value)}
         <small>{unit}</small>
       </div>
-      {canFill && <FillButton iconOnly />}
+      {fill}
     </Tile>
   );
 }
+
+const fillButton = (state: CoffeeState) => <FillButton iconOnly filled={filledSinceStart(state)} />;
 
 const TONE_CLASS: Record<Tone, string> = { ok: 'is-ok', up: 'is-up', dn: 'is-dn', mute: 'is-mute', warn: 'is-up' };
 
@@ -159,22 +163,23 @@ function VerdictChip({
   value,
   delta,
   tone,
-  canFill = false,
+  fill,
 }: {
   label: string;
   value: string;
   delta: string | null;
   tone: Tone;
-  canFill?: boolean;
+  /** The button that registers a tank fill, beside the water reading. */
+  fill?: ReactNode;
 }) {
   return (
-    <div className={`cs-vc${canFill ? ' cs-water-action' : ''}`}>
+    <div className={`cs-vc${fill ? ' cs-water-action' : ''}`}>
       <span className='coffee-lab'>{label}</span>
       <div className='cs-vc-v'>
         {value}
         {delta && <span className={`cs-d ${TONE_CLASS[tone]}`}>{delta}</span>}
       </div>
-      {canFill && <FillButton iconOnly />}
+      {fill}
     </div>
   );
 }
@@ -426,7 +431,7 @@ function BrewingSide({
           value={water}
           unit='ml'
           className={noLink ? 'is-stale' : 'is-water'}
-          canFill={!(mode === 'paused' && pausedForWater(state))}
+          fill={!(mode === 'paused' && pausedForWater(state)) && fillButton(state)}
         />
       </div>
       <div className='cs-ctrls'>
@@ -530,7 +535,7 @@ function ReadySide({ data, nowMs, phone }: { data: StageData; nowMs: number; pho
             value={state.waterMl != null ? `${Math.round(state.waterMl)} ml` : '—'}
             delta={waterOk ? '✓' : state.waterMl != null && planMl != null ? signed(state.waterMl - planMl) : null}
             tone={waterOk ? 'ok' : deltaTone(state.waterMl != null && planMl != null ? state.waterMl - planMl : null, 5)}
-            canFill
+            fill={fillButton(state)}
           />
           <VerdictChip
             label='Drawdown'
@@ -595,7 +600,7 @@ function StoppedSide({ data, nowMs }: { data: StageData; nowMs: number }) {
           value={live && at != null ? valueAt(series(live.water, live.stepS), at) : null}
           unit='ml'
           className='is-water'
-          canFill
+          fill={fillButton(state)}
         />
       </div>
       <WrongBeans big brew={state.firstBloomAtMs != null ? record : null} beans={data.beans} nowMs={nowMs} />
