@@ -64,11 +64,49 @@ describe('the tablet takes over', () => {
     expect(t.at(T0 + 2 * MIN, { phase: 'brewing' })).toBe('none');
   });
 
-  it('never for a brew started from the tablet, a phone or HA, nor for a power-only brew', () => {
-    for (const source of ['tablet', 'phone', 'ha', 'power'] as const) {
-      const t = tablet();
-      expect(t.at(T0, { brewId: `c-${source}`, source, phase: 'brewing' })).toBe('none');
+  it('opens for a brew from anywhere, and not while someone is using the tablet', () => {
+    for (const source of ['phone', 'ha', 'machine'] as const) {
+      const brew = { brewId: `c-${source}`, source, phase: 'brewing' } as const;
+      expect(tablet().at(T0, brew)).toBe('open');
+      expect(tablet({ lastPointerMs: T0 - MIN }).at(T0, brew)).toBe('none');
     }
+  });
+
+  it('opens for a brew the plug saw only once the machine confirms it', () => {
+    const t = tablet();
+    expect(t.at(T0, { brewId: 'c1', source: 'power', phase: 'brewing' })).toBe('none');
+    expect(t.at(T0 + 5000, { source: 'machine' })).toBe('open');
+  });
+
+  it('still goes back when a next cup was asked for and dropped', () => {
+    const t = tablet();
+    t.at(T0, { brewId: 'c1', source: 'phone', phase: 'grinding' });
+    const picked = { brewId: 'c1', phase: 'picked_up', pickedUpAtMs: T0 + 4 * MIN } as const;
+    t.at(T0 + 4 * MIN, picked);
+    t.at(T0 + 5 * MIN, { brewId: 'c2', phase: 'awaiting_cup' });
+    t.at(T0 + 7 * MIN, { brewId: 'c1', phase: 'idle' });
+    expect(t.at(T0 + 4 * MIN + TAKEOVER_RETURN_MS)).toBe('back');
+  });
+
+  it('opens for a brew first seen while it is paused', () => {
+    expect(tablet().at(T0, { brewId: 'c1', source: 'phone', phase: 'paused' })).toBe('open');
+  });
+
+  it('opens for a start just tapped on the tablet once the machine runs, and goes back after the pickup', () => {
+    const t = tablet({ lastPointerMs: T0 - 1000 });
+    expect(t.at(T0, { brewId: 'c1', source: 'tablet', phase: 'awaiting_cup' })).toBe('none');
+    t.touch(T0 + 1000);
+    expect(t.at(T0 + 2000, { phase: 'starting' })).toBe('none');
+    expect(t.at(T0 + 4000, { phase: 'grinding' })).toBe('open');
+    t.at(T0 + 5 * MIN, { phase: 'picked_up', pickedUpAtMs: T0 + 5 * MIN });
+    expect(t.at(T0 + 5 * MIN + TAKEOVER_RETURN_MS)).toBe('back');
+  });
+
+  it('stays closed once someone closes it during that brew', () => {
+    const t = tablet({ lastPointerMs: T0 - 1000 });
+    expect(t.at(T0, { brewId: 'c1', source: 'tablet', phase: 'grinding' })).toBe('open');
+    t.touch(T0 + 10_000);
+    expect(t.at(T0 + 11_000, { onStage: false, phase: 'brewing' })).toBe('none');
   });
 
   it('never on the machine waking or working alone, without a brew', () => {
